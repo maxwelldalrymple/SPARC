@@ -1076,6 +1076,22 @@ function drawLines(f0, shown) {
 
 // ---------- custom connections ----------
 
+// node-name boxes: no suggestion list popping up while you type; the Down arrow opens it when you want it
+for (const input of document.querySelectorAll('input[list="node-ids"]')) {
+  input.removeAttribute("list");
+  input.addEventListener("keydown", (ev) => {
+    if (ev.key !== "ArrowDown" || input.hasAttribute("list")) return;
+    input.setAttribute("list", "node-ids");
+    try {
+      input.showPicker();
+    } catch {
+      // older browsers: the next Down arrow opens it
+    }
+  });
+  const close = () => input.removeAttribute("list");
+  input.addEventListener("input", (ev) => { if (ev.inputType) close(); }); // typing (not picking a suggestion)
+  input.addEventListener("blur", close);
+}
 const panel = new CustomPanel(applyCustom);
 const hidePanel = new HidePanel(() => {}); // the scene redraws every frame and asks it for its mask
 const colourPanel = new ColourPanel((text) => hidePanel.resolve(text)); // same picks, each with a colour
