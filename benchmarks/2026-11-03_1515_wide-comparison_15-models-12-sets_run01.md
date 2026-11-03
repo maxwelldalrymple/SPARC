@@ -31,23 +31,23 @@
 
 ## Speed and size (MNIST, each model alone)
 
-| Model | Training (s) | ms per training image | ms per prediction | Neurons | Learned values | Work per image | Training vs dev-8 | Prediction vs dev-8 | Size vs dev-8 | Work vs dev-8 |
-|---|---|---|---|---|---|---|---|---|---|---|
-| SPARC-dev-8 | 4.8 | 0.040 | 0.012 | 167 | 96,312 | 97,369 | 1× | 1× | 1× | 1× |
-| SPARC-dev-7 | 6.4 | 0.053 | 0.011 | 167 | 96,303 | 97,033 | 1.3× | 0.97× | 1× | 1× |
-| SPARC-dev-6 | 12.3 | 0.103 | 0.020 | 167 | 96,302 | 98,829 | 2.6× | 1.7× | 1× | 1× |
-| SPARC-dev-8 frozen (no physics, no rewiring) | 3.9 | 0.032 | 0.011 | 167 | 96,276 | 97,209 | 0.81× | 0.98× | 1× | 1× |
-| Standard spiking net, 121-36 | 9.7 | 0.081 | 0.025 | 167 | 99,914 | 136,447 | 2× | 2.2× | 1× | 1.4× |
-| Dense, 121-36 (SPARC's shape) | 1.4 | 0.012 | 0.0003 | 167 | 99,747 | 99,580 | 0.29× | 0.026× | 1× | 1× |
-| Dense, 784-128 | 1.3 | 0.011 | 0.0003 | 138 | 101,770 | 101,632 | 0.27× | 0.026× | 1.1× | 1× |
-| Logistic regression | 0.5 | 0.0042 | 0.0002 | 10 | 7,850 | 7,840 | 0.1× | 0.017× | 0.082× | 0.081× |
-| Linear SVM | 0.4 | 0.0034 | 0.0003 | 10 | 7,850 | 7,840 | 0.083× | 0.026× | 0.082× | 0.081× |
-| Small CNN (LeNet) | 17.7 | 0.147 | 0.018 | 5,706 | 20,522 | 337,024 | 3.7× | 1.5× | 0.21× | 3.5× |
-| Tiny depthwise CNN | 270.0 | 2.25 | 0.043 | 26,666 | 4,170 | 356,576 | 56× | 3.7× | 0.043× | 3.7× |
-| GRU reading rows | 10.2 | 0.085 | 0.016 | 106 | 37,258 | 1,000,896 | 2.1× | 1.3× | 0.39× | 10× |
-| 5 nearest neighbours | 0.0 | 0.0000 | 0.093 | – | 31,360,000 | 31,360,000 | 0× | 8× | 326× | 322× |
-| Random forest | 3.6 | 0.091 | 0.013 | – | 722,190 | 3,184 | 0.75× | 1.1× | 7.5× | 0.033× |
-| Gradient-boosted trees | 70.4 | 1.76 | 0.044 | – | 61,000 | 10,323 | 15× | 3.7× | 0.63× | 0.11× |
+| Model | Training (s) | ms per training image | ms per prediction | Looks per image | Training ms per look | Prediction ms per look | Neurons | Learned values | Work per image | Training vs dev-8 | Prediction vs dev-8 | Size vs dev-8 | Work vs dev-8 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| SPARC-dev-8 | 4.8 | 0.040 | 0.012 | 30 | 0.0013 | 0.0004 | 167 | 96,312 | 97,369 | 1× | 1× | 1× | 1× |
+| SPARC-dev-7 | 6.4 | 0.053 | 0.011 | 30 | 0.0018 | 0.0004 | 167 | 96,303 | 97,033 | 1.3× | 0.97× | 1× | 1× |
+| SPARC-dev-6 | 12.3 | 0.103 | 0.020 | 60 | 0.0017 | 0.0003 | 167 | 96,302 | 98,829 | 2.6× | 1.7× | 1× | 1× |
+| SPARC-dev-8 frozen (no physics, no rewiring) | 3.9 | 0.032 | 0.011 | 30 | 0.0011 | 0.0004 | 167 | 96,276 | 97,209 | 0.81× | 0.98× | 1× | 1× |
+| Standard spiking net, 121-36 | 9.7 | 0.081 | 0.025 | 30 | 0.0027 | 0.0008 | 167 | 99,914 | 136,447 | 2× | 2.2× | 1× | 1.4× |
+| Dense, 121-36 (SPARC's shape) | 1.4 | 0.012 | 0.0003 | 1 | 0.012 | 0.0003 | 167 | 99,747 | 99,580 | 0.29× | 0.026× | 1× | 1× |
+| Dense, 784-128 | 1.3 | 0.011 | 0.0003 | 1 | 0.011 | 0.0003 | 138 | 101,770 | 101,632 | 0.27× | 0.026× | 1.1× | 1× |
+| Logistic regression | 0.5 | 0.0042 | 0.0002 | 1 | 0.0042 | 0.0002 | 10 | 7,850 | 7,840 | 0.1× | 0.017× | 0.082× | 0.081× |
+| Linear SVM | 0.4 | 0.0034 | 0.0003 | 1 | 0.0034 | 0.0003 | 10 | 7,850 | 7,840 | 0.083× | 0.026× | 0.082× | 0.081× |
+| Small CNN (LeNet) | 17.7 | 0.147 | 0.018 | 1 | 0.147 | 0.018 | 5,706 | 20,522 | 337,024 | 3.7× | 1.5× | 0.21× | 3.5× |
+| Tiny depthwise CNN | 270.0 | 2.25 | 0.043 | 1 | 2.25 | 0.043 | 26,666 | 4,170 | 356,576 | 56× | 3.7× | 0.043× | 3.7× |
+| GRU reading rows | 10.2 | 0.085 | 0.016 | 1 | 0.085 | 0.016 | 106 | 37,258 | 1,000,896 | 2.1× | 1.3× | 0.39× | 10× |
+| 5 nearest neighbours | 0.0 | 0.0000 | 0.093 | 1 | 0.0000 | 0.093 | – | 31,360,000 | 31,360,000 | 0× | 8× | 326× | 322× |
+| Random forest | 3.6 | 0.091 | 0.013 | 1 | 0.091 | 0.013 | – | 722,190 | 3,184 | 0.75× | 1.1× | 7.5× | 0.033× |
+| Gradient-boosted trees | 70.4 | 1.76 | 0.044 | 1 | 1.76 | 0.044 | – | 61,000 | 10,323 | 15× | 3.7× | 0.63× | 0.11× |
 
 ## Notes
 
@@ -55,4 +55,5 @@
 - Data sets with fewer than 42,000 images use all they have: Blood 17,092, Skin 10,015, Organs C 23,583, Pneumonia 5,856 (so 3,856 to learn from). Colour sets are turned grayscale; every image is 28 × 28.
 - ✓ / ✗: SPARC-dev-8 clearly better / worse than that version on that set (seed-by-seed, beyond the noise between seeds); no mark = level.
 - Speed and size: MNIST, seed 1, each model alone. Every model gets 4 threads (SPARC's compiled ticks use the 6 performance cores); k-nearest neighbours learns nothing (all its time is in predicting). Gradient boosting is deterministic, so one fit serves every seed.
+- Looks per image: a spiking net runs its whole network once per 1 ms tick, 30 (or 60) times per image; every other model looks once. Per look = the time divided by that, the cost of one pass of the network.
 - Work per image: multiply-adds for ordinary nets; for SPARC, synaptic operations (each spike times the connections it travels down) plus the image's input weights; for k-nearest neighbours the distance sums; for trees, the comparisons down every tree. Learned values for trees = tree nodes; for k-nearest neighbours, the stored training pixels.

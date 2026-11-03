@@ -216,6 +216,19 @@ def version_rows(sets, acc):
     return rows
 
 
+# looks per image: a spiking net simulates every image for this many 1 ms ticks (one full pass of its network each);
+# the other models look once. Recorded with the run when it was; these are the settings the older runs used
+TICKS = {"sparc-6": 60, "sparc-7": 30, "sparc-8": 30, "sparc-9": 30, "s8-static": 30, "snn-w2": 30}
+
+
+def ticks_of(m, s):
+    return s.get("ticks") or TICKS.get(m, 1)
+
+
+def per_tick(v, m, s):
+    return None if v is None else v / ticks_of(m, s)
+
+
 def speed_rows(models, speed):
     base = speed.get("sparc-8", {})
     rows = []
@@ -224,13 +237,15 @@ def speed_rows(models, speed):
         if not s:
             continue
         rows.append([NAME[m], f"{s['seconds']:.1f}", fmt_ms(s.get("ms_per_image")), fmt_ms(s.get("predict_ms_per_image")),
-                     fmt_n(s.get("neurons")), fmt_n(s.get("params")), fmt_n(s.get("ops")),
+                     str(ticks_of(m, s)), fmt_ms(per_tick(s.get("ms_per_image"), m, s)),
+                     fmt_ms(per_tick(s.get("predict_ms_per_image"), m, s)), fmt_n(s.get("neurons")), fmt_n(s.get("params")), fmt_n(s.get("ops")),
                      times(s["seconds"], base.get("seconds")), times(s.get("predict_ms_per_image"), base.get("predict_ms_per_image")),
                      times(s.get("params"), base.get("params")), times(s.get("ops"), base.get("ops"))])
     return rows
 
 
-SPEED_HEAD = ["Model", "Training (s)", "ms per training image", "ms per prediction", "Neurons", "Learned values",
+SPEED_HEAD = ["Model", "Training (s)", "ms per training image", "ms per prediction", "Looks per image",
+              "Training ms per look", "Prediction ms per look", "Neurons", "Learned values",
               "Work per image", "Training vs dev-8", "Prediction vs dev-8", "Size vs dev-8", "Work vs dev-8"]
 NOTES = [
     "Accuracy: held-out images never trained on (the last 2,000 of each set); 3 epochs; 3 seeds per model and set "
@@ -242,6 +257,8 @@ NOTES = [
     "Speed and size: MNIST, seed 1, each model alone. Every model gets 4 threads (SPARC's compiled ticks "
     "use the 6 performance cores); k-nearest neighbours learns nothing (all its "
     "time is in predicting). Gradient boosting is deterministic, so one fit serves every seed.",
+    "Looks per image: a spiking net runs its whole network once per 1 ms tick, 30 (or 60) times per image; every "
+    "other model looks once. Per look = the time divided by that, the cost of one pass of the network.",
     "Work per image: multiply-adds for ordinary nets; for SPARC, synaptic operations (each spike times the "
     "connections it travels down) plus the image's input weights; for k-nearest neighbours the distance sums; for "
     "trees, the comparisons down every tree. Learned values for trees = tree nodes; for k-nearest neighbours, the "

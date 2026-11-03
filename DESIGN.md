@@ -583,3 +583,14 @@ Per learning step (256 images; profile_train, 3 epochs): compiled backward 6.8 m
 2,373 instead of 1,114, so it doubled), compiled forward 2.7 ms (spike-driven, so it hardly grew), rest of forward
 1.4 ms (the image's input weights: the dense net does the same multiply), rest of backward 0.9, Adam 1.0, physics 1.7,
 rewiring 0.75, recording 0.6: ~16 ms against the dense net's ~3.3 ms.
+
+### Engine 3 (2026-11-03): the learning pass works through images side by side
+sparc/fastspike.py `_backward`: the batch is split into one run of neighbouring images per thread, and every step works
+through a run's images together, so each connection is looked up once per tick for all of them (it reads the forward
+pass's layout directly; reshuffling into an image-last layout cost 2.2 ms, more than it saved). Same maths; gradients
+match engine 2 to ~5e-9. Forward kept as engine 2: the same treatment made it slower (it only works where spikes fire).
+- On a captured SPARC-dev-9 batch (2,348 connections): backward 6.9 -> 3.5 ms; learning step 13.4 -> 10.0 ms.
+- SPARC-dev-9, MNIST, 9 epochs, alone: 23.5 -> 18.3 s (dense same shape 4.6 s: 4.0x, was 5.1x).
+- 5 sets x 5 seeds: 96.8 / 88.6 / 94.1 / 94.6 / 42.1, average 83.25 (engine 2: 83.16), inside seed noise.
+- Per look (the owner's normalisation: a spiking net simulates each image 30 times, one per 1 ms tick): SPARC-dev-8
+  trains at 0.0013 ms per image-look against the dense net's 0.012 per image; the report's speed table has the columns.

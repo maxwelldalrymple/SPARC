@@ -497,7 +497,7 @@ def finish_sparc(job, keep):
         "accuracy": v["accuracy"][-1], "per_epoch": per_epoch, "loss": v["loss"][-1],
         "params": params, "ops": ops, "ms_per_image": round(t["train_seconds"] / t["train_images"] * 1000, 4),
         "seconds": round(t["train_seconds"], 1), "wall_seconds": round(seconds, 1),
-        "predict_ms_per_image": v.get("ms_per_image", [None])[-1], "neurons": nodes,
+        "predict_ms_per_image": v.get("ms_per_image", [None])[-1], "neurons": nodes, "ticks": t.get("ticks"),
     }
 
 
