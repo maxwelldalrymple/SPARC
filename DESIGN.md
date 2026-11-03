@@ -486,3 +486,17 @@ push is compiled too. Same model: tests check identical spikes, the same answers
 - One learning step (batch 128): 21.7 ms -> 7.4 ms. SPARC-7, 3 epochs: 21.8 s -> 11.1 s (dense same shape: 1.4 s).
 - Accuracy, 5 seeds, old engine vs compiled: MNIST 95.43 / 95.38, Fashion 86.88 / 86.57, KMNIST 91.71 / 91.80,
   Organs 88.09 / 87.89, CIFAR 36.58 / 36.46 - all inside the seed spread (float rounding differs over a whole run).
+
+### SPARC-7 speed round 2 (2026-11-03, compiled engine, 5 seeds; times: MNIST, each model alone)
+Report: the newest benchmarks/*benchmark-suite_sparc-7-speed_run01.
+
+| Model | MNIST | Fashion | KMNIST | Organs | CIFAR | Average | Training time |
+|---|---|---|---|---|---|---|---|
+| SPARC-7 | 95.4 | 86.6 | 91.8 | 87.9 | 36.5 | 79.6 | 11.3 s |
+| 20 ms per image | 95.5 | 86.8 | 91.4 | 86.5 | 36.6 | 79.3 | 9.2 s (1.2x) |
+| batch 256 | 94.7 | 86.4 | 91.1 | 84.7 | 35.2 | 78.5 | 8.6 s (1.3x) |
+| both | 94.7 | 86.2 | 90.5 | 83.1 | 35.0 | 77.9 | 6.7 s (1.7x) |
+
+- Batch 256 costs accuracy (Organs -3.2, average -1.1) with the learning rate unchanged; worth retrying with the rate
+  raised for the bigger batch before ruling it out. 20 ms is close (average -0.3, Organs -1.4 inside a ±1.5 spread).
+  Nothing adopted.
