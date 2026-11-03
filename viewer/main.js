@@ -205,7 +205,7 @@ async function loadRun(name) {
   manifest.weight_counts ??= manifest.weight_frames.map(() => manifest.edges);
   ui.message.textContent = "";
   return { name, manifest, edges, positions, weights, biases, resultants, image, collisions, spiking, edgeBorn, edgeDied,
-    fit: fitBoxes(positions.subarray((manifest.frames - 1) * manifest.nodes * 3), manifest) };
+    fit: fitBoxes(positions, manifest) };
 }
 
 // absolute arrow length: one force for the whole run gets the longest arrow, the 99th percentile of every moving
@@ -224,18 +224,21 @@ function arrowReference(run) {
   return run.arrowRef;
 }
 
-// the box as drawn: from the furthest nodes shown on each side in the last frame (where the viewer opens) plus 20% of
-// that span as padding on each side, so the outline hugs the network instead of the simulation's full space.
+// the box as drawn: from the furthest any shown node gets on each side, over every frame (a network that shrinks as it
+// learns would otherwise poke out of a box fitted to its last frame), plus 20% of that span as padding on each side,
+// so the outline hugs the network instead of the simulation's full space.
 // Two fits: with the answer row, and without it (it is hidden by default, and would pad only the right side)
 const FIT_PADDING = 0.2;
 function fitBoxes(positions, manifest) {
   const isAnswer = (i) => manifest.layers[manifest.node_layer[i]].kind === "output";
-  return { withAnswers: fitBox(positions, manifest.bounds, () => true), withoutAnswers: fitBox(positions, manifest.bounds, (i) => !isAnswer(i)) };
+  const n = manifest.nodes;
+  return { withAnswers: fitBox(positions, manifest.bounds, () => true, n),
+    withoutAnswers: fitBox(positions, manifest.bounds, (i) => !isAnswer(i), n) };
 }
-function fitBox(positions, bounds, include) {
+function fitBox(positions, bounds, include, nodes) {
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < positions.length / 3; i++) {
-    if (!include(i)) continue;
+    if (!include(i % nodes)) continue;
     for (let k = 0; k < 3; k++) {
       const v = positions[i * 3 + k];
       if (v < lo[k]) lo[k] = v;
@@ -293,7 +296,7 @@ function clearRun() {
 
 // which model a run holds: recorded by sparc.run; older runs are named from how they were made
 function modelName(manifest) {
-  if (manifest.model) return manifest.model;
+  if (manifest.model) return manifest.model.replace(/^SPARC-(\d)/, "SPARC-dev-$1"); // runs recorded before the rename
   const full = manifest.neurons && manifest.physics?.mode === "dynamics" && manifest.rewiring;
   return full ? "SPARC-dev-1" : "SPARC-dev-1 variant";
 }
