@@ -10,6 +10,7 @@ import argparse
 import math
 import secrets
 import time
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -53,6 +54,20 @@ def parse_xyz(text: str) -> tuple[float, float, float]:
 
 
 QUICK_CHECK = 500  # held-out images used by the checks between epoch ends
+
+def save_model(path: str, net, model, args, held_out=None) -> None:
+    """The trained network's whole internal state (its tensors, cloned) plus every setting it ran with."""
+    state = {k: v.detach().clone() for k, v in vars(net).items() if isinstance(v, torch.Tensor)}
+    if isinstance(getattr(net, "pinned", None), torch.Tensor):
+        state["pinned"] = net.pinned.detach().clone()
+    if model is not None:
+        for k in ("w_in", "threshold", "sign"):
+            if isinstance(getattr(model, k, None), torch.Tensor):
+                state[f"model.{k}"] = getattr(model, k).detach().clone()
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    torch.save({"settings": vars(args), "state": state, "held_out_accuracy": held_out,
+                "saved": time.strftime("%Y-%m-%d %H:%M:%S")}, path)
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Record a moving 3D network")
@@ -116,6 +131,8 @@ def main() -> None:
                         help="MNIST training image shown on the left wall (row number in train.csv); -1 for none")
     parser.add_argument("--frames", type=int, default=600)
     parser.add_argument("--name", help="run folder name (default: the motion name)")
+    parser.add_argument("--save-model", help="write the trained model (every weight, position, threshold, connection) "
+                                             "and the full settings to this .pt file, so a version can be compared or restored later")
     parser.add_argument("--layers", help="e.g. 5x5,6x6,6x6,6x6,5x5 (default)")
     parser.add_argument("--speed", type=float, default=4.0, help="random motion: drift speed")
     parser.add_argument("--bounds", default="1000", help="size of the space: one value or x,y,z")
@@ -456,6 +473,9 @@ def main() -> None:
                 "synops_per_image": val_synops},
         }
     recorder.close()
+    if args.save_model:
+        save_model(args.save_model, net, trainer.model if trainer else None, args,
+                   val_accs[-1] if trainer and val_accs else None)
     print(
         f"{net.num_nodes} nodes, {net.num_edges} connections, {recorder.frames} frames ({steps} learning steps) "
         f"-> runs/{name} in {time.perf_counter() - start:.2f}s"

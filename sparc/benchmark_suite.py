@@ -21,7 +21,7 @@ PAIRS = [("sparc-6", "snn-w2", "SPARC-6 vs standard spiking net, 121-36"),
          ("sparc-5", "snn-w2", "SPARC-5 vs standard spiking net, 121-36"),
          ("sparc-4", "snn-w2", "SPARC-4 vs standard spiking net, 121-36"),
          ("sparc-3", "snn-standard", "SPARC-3 vs standard spiking net, old layout")]
-ORDER = ["sparc-6", "sparc-5", "s5-cap", "s5-dense", "s5-gain", "s5-gain5", "s5-gain4", "s5-gain3", "sparc-4", "sparc-3", "sparc-2", "snn-w2", "snn-standard", "mlp-w2", "mlp-layout", "logistic", "mlp-128", "cnn"]
+ORDER = ["sparc-6", "s6-b128", "s6-w30", "s6-fast", "sparc-5", "s5-cap", "s5-dense", "s5-gain", "s5-gain5", "s5-gain4", "s5-gain3", "sparc-4", "sparc-3", "sparc-2", "snn-w2", "snn-standard", "mlp-w2", "mlp-layout", "logistic", "mlp-128", "cnn"]
 SHORT = {"mnist": "MNIST", "fashion": "Fashion", "kmnist": "KMNIST", "organamnist": "Organs (CT)", "cifar10": "CIFAR-10"}
 
 
