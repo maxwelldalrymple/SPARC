@@ -55,6 +55,7 @@ def _forward(drive, ptr, o_dst, o_delay, o_eff, max_delay, threshold, is_out, n_
     resting = np.zeros((B, ticks, N), dtype=np.bool_)
     xs = np.zeros((B, ticks, N), dtype=drive.dtype)  # (u - level) / GAP, for the surrogate gradient
     out = np.zeros((B, n_out), dtype=drive.dtype)
+    count = np.zeros((B, N), dtype=drive.dtype)  # spikes per image and neuron (whole numbers: exact)
     charge = np.zeros((ticks, N), dtype=drive.dtype)  # first image only (the viewer's)
     shown = np.zeros((ticks, N), dtype=drive.dtype)
     for b in numba.prange(B):
@@ -75,6 +76,7 @@ def _forward(drive, ptr, o_dst, o_delay, o_eff, max_delay, threshold, is_out, n_
                 fired = (x >= 0) and not rest
                 s = 1.0 if fired else 0.0
                 spikes[b, t, n] = s
+                count[b, n] += s
                 resting[b, t, n] = rest
                 xs[b, t, n] = x
                 k = is_out[n]
@@ -96,7 +98,7 @@ def _forward(drive, ptr, o_dst, o_delay, o_eff, max_delay, threshold, is_out, n_
                     for k in range(ptr[n], ptr[n + 1]):
                         ring[(t + o_delay[k]) % R, o_dst[k]] += o_eff[k]
             ring[slot, :] = 0
-    return spikes, resting, xs, out, charge, shown
+    return spikes, resting, xs, out, count, charge, shown
 
 
 @numba.njit(parallel=True, fastmath=False, cache=True)
@@ -190,13 +192,13 @@ class FastLook(torch.autograd.Function):
         N = d.shape[1]
         ptr, o_dst, o_delay, o_eff, o_edge = by_source(src, dst, delay, e, N)
         max_delay = int(delay.max()) if len(delay) else 0
-        spikes, resting, xs, out, charge, shown = _forward(
+        spikes, resting, xs, out, count, charge, shown = _forward(
             d, ptr, o_dst, o_delay, o_eff, max_delay, th, is_out, n_out, ticks, voltage_readout, R.VOLTAGE_SCALE,
             R.MEM_DECAY, R.SYN_DECAY, R.ADAPT_DECAY, R.V_REST, R.V_RESET, R.V_PEAK, R.GAP, R.REFRACTORY, R.ADAPT_STEP)
         ctx.saved = (spikes, resting, xs, ptr, o_dst, o_delay, o_eff, o_edge, max_delay, is_out, voltage_readout,
                      slope, n_out)
-        FastLook.last = (np.ascontiguousarray(spikes.transpose(1, 0, 2)), charge, shown)  # (T, B, N), as before
-        return torch.from_numpy(out), torch.from_numpy(spikes.mean(axis=1))
+        FastLook.last = (spikes, count, charge, shown)  # spikes (B, T, N): the caller turns them round if it needs to
+        return torch.from_numpy(out), torch.from_numpy(count / ticks)  # firing rates, exactly spikes.mean(axis=1)
 
     @staticmethod
     def backward(ctx, g_out, g_rates):

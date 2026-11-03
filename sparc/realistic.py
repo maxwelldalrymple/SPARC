@@ -93,6 +93,28 @@ def tick(v, i_syn, incoming, adapt, refractory, drive, threshold, reset_v, peak_
     return v, i_syn, adapt, refractory, s, charge, shown, out_charge
 
 class RealisticModel:
+    # (ticks, batch, N) spikes of the latest look. The compiled engine keeps them as (batch, ticks, N); turning them
+    # round cost a measurable share of every learning step, and most steps only need the firing rate, so it's done
+    # only when someone reads this
+    @property
+    def last_spikes(self):
+        if getattr(self, "_last_spikes", None) is None and getattr(self, "_spikes_btn", None) is not None:
+            self._last_spikes = torch.from_numpy(np.ascontiguousarray(self._spikes_btn.transpose(1, 0, 2)))
+        return getattr(self, "_last_spikes", None)
+
+    @last_spikes.setter
+    def last_spikes(self, value):
+        self._last_spikes = value
+        self._spikes_btn = None
+
+    def firing_rate(self) -> torch.Tensor:
+        """(N,) spikes per tick in the latest look, averaged over every image (the counts are whole numbers, so this
+        is exactly the mean over last_spikes, without turning them round)."""
+        if getattr(self, "_spikes_btn", None) is not None:
+            b, t, _ = self._spikes_btn.shape
+            return torch.from_numpy(self._count.sum(axis=0)) / (b * t)  # the engine's spike counts
+        return self.last_spikes.float().mean(dim=(0, 1))
+
     def __init__(self, net: Network, input_size: int = MNIST_PIXELS, window: int = WINDOW,
                  falloff_scale: float | None = FALLOFF_SCALE, seed: int = 0, dale: bool = True,
                  gain: float = 1.0, readout: str = "spikes", conduction_speed: float = CONDUCTION_SPEED):
@@ -123,6 +145,7 @@ class RealisticModel:
         self.dale = dale
         self.trace = True  # keep what the viewer shows (charge, voltage); run.py turns it off on unrecorded steps
         self.last_spikes = None  # (ticks, batch, N)
+        self._spikes_btn = None  # the compiled engine's own (batch, ticks, N) record, turned only when read
         self.last_charge = None  # (ticks, 1, N) first image only: (V - rest) / (threshold - rest), 0..1
         self.last_voltage = None  # (ticks, 1, N) first image only: mV, V_PEAK on spike ticks
 
@@ -207,9 +230,11 @@ class RealisticModel:
         out, rates = FastLook.apply(drive, eff, threshold, src.numpy().astype(np.int64), dst.numpy().astype(np.int64),
                                     delay.numpy().astype(np.int64), is_out, len(self.outputs), self.ticks,
                                     self.readout == "voltage", float(spiking.SLOPE))
-        spikes, charge, shown = FastLook.last
+        spikes, count, charge, shown = FastLook.last
+        self._count = count
         self.rates = rates  # (batch, N) spikes per tick, in the gradient (for the activity rule)
-        self.last_spikes = torch.from_numpy(spikes)
+        self._spikes_btn = spikes
+        self._last_spikes = None
         self.last_charge = torch.from_numpy(charge)[:, None] if self.trace else None
         self.last_voltage = torch.from_numpy(shown)[:, None] if self.trace else None
         return out

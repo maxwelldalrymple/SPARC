@@ -24,6 +24,7 @@ on (scale = 0.05 + 0.95 exp(-progress / 0.2)), and connections that stay among t
 are consolidated: never pruned.
 """
 
+import numpy as np
 import torch
 
 from .network import Network, init_bounds
@@ -36,6 +37,33 @@ MIN_AGE = 40
 USAGE_MEMORY = 0.95  # running average keeps this much of its old value each frame
 
 
+class ByUid:
+    """A value per connection, indexed by its permanent id (ids only grow, never reused): array lookups for a whole
+    network at once instead of a Python dictionary walked one connection at a time."""
+
+    def __init__(self, default, dtype):
+        self.default = default
+        self.values = np.full(64, default, dtype=dtype)
+
+    def _fit(self, top: int) -> None:
+        if top >= len(self.values):
+            grown = np.full(max(top + 1, 2 * len(self.values)), self.default, dtype=self.values.dtype)
+            grown[:len(self.values)] = self.values
+            self.values = grown
+
+    def __getitem__(self, uids):
+        uids = np.asarray(uids, dtype=np.int64)
+        if len(uids):
+            self._fit(int(uids.max()))
+        return self.values[uids]
+
+    def __setitem__(self, uids, value):
+        uids = np.asarray(uids, dtype=np.int64)
+        if len(uids):
+            self._fit(int(uids.max()))
+            self.values[uids] = value
+
+
 def settle_scale(progress: float) -> float:
     """Critical period: rewiring (and movement) strength, from 1 at the start fading to 0.05."""
     import math
@@ -45,6 +73,8 @@ def settle_scale(progress: float) -> float:
 def activity(model) -> torch.Tensor:
     """(N,) firing rate in the latest pass, 0..1: spikes per tick (or for smooth neurons 1 if active),
     averaged over every image in the batch."""
+    if getattr(model, "_spikes_btn", None) is not None:  # the compiled engine's record, read as it is
+        return model.firing_rate()
     if getattr(model, "last_spikes", None) is not None:
         return model.last_spikes.float().mean(dim=(0, 1))
     return (model.last_activations > 0).float().mean(dim=0)
@@ -60,8 +90,8 @@ class StructuralPlasticity:
         self.prune = prune
         self.input_size = input_size
         self.frame = 0
-        self.born: dict[int, int] = {int(u): 0 for u in net.uids()}
-        self.usage: dict[int, float] = {}
+        self.born = ByUid(0, np.int64)  # frame each connection appeared (the starting ones: 0)
+        self.usage = ByUid(np.nan, np.float64)  # its recent signal, for the usage rule (none yet: nan)
         self.grown = 0  # this frame
         self.pruned = 0
         self.total_grown = 0
@@ -69,7 +99,7 @@ class StructuralPlasticity:
         self.rule = rule
         self.settle = settle
         self.scale = 1.0  # settling: how strong rewiring is right now
-        self.locked: set[int] = set()  # consolidated connections, never pruned
+        self.locked = ByUid(False, np.bool_)  # consolidated connections, never pruned
         self.layer_reach = layer_reach  # guided growth: how many layers ahead a new branch may reach (1 = next only)
 
     def step(self, rate: torch.Tensor, error: torch.Tensor | None = None, progress: float = 0.0) -> None:
@@ -115,23 +145,23 @@ class StructuralPlasticity:
             fan_in[pick] += 1
         if src:
             net.add_edges(src, dst, weights)
-            for u in net.uids()[-len(src):].tolist():
-                self.born[u] = self.frame
+            self.born[net.uids()[-len(src):].numpy()] = self.frame
         return len(src)
 
     # ---------- pruning ----------
 
     def _prune(self, rate: torch.Tensor) -> int:
         net = self.net
-        uids = net.uids().tolist()
-        signal = (rate[net.edge_src] * net.weights.detach().abs()).tolist()
-        for u, s in zip(uids, signal):
-            self.usage[u] = USAGE_MEMORY * self.usage.get(u, s) + (1 - USAGE_MEMORY) * s
-        usage = torch.tensor([self.usage[u] for u in uids])
-        age = torch.tensor([self.frame - self.born.get(u, 0) for u in uids])
+        uids = net.uids().numpy()
+        signal = (rate[net.edge_src] * net.weights.detach().abs()).double().numpy()
+        before = self.usage[uids]
+        before = np.where(np.isnan(before), signal, before)  # a new connection starts from its first signal
+        self.usage[uids] = USAGE_MEMORY * before + (1 - USAGE_MEMORY) * signal
+        usage = torch.from_numpy(self.usage[uids]).float()  # as before: the memory in double, compared in single
+        age = torch.from_numpy(self.frame - self.born[uids])
         weak = (usage < PRUNE_FRACTION * usage.mean()) & (age >= MIN_AGE)
         unlucky = torch.rand(len(uids), generator=self.gen) < PRUNE_RATE * self.scale
-        unlucky &= torch.tensor([u not in self.locked for u in uids])
+        unlucky &= torch.from_numpy(~self.locked[uids])
         remove = weak & unlucky
         if not remove.any():
             return 0
@@ -146,9 +176,6 @@ class StructuralPlasticity:
             fan_in[d] -= 1
             fan_out[s] -= 1
         net.remove_edges(~remove)
-        for u in torch.tensor(uids)[remove].tolist():
-            self.usage.pop(u, None)
-            self.born.pop(u, None)
         return int(remove.sum())
 
     # ---------- guided rewiring (growth follows the learning signal) ----------
@@ -175,8 +202,7 @@ class StructuralPlasticity:
             return 0
         src, dst = zip(*pairs)
         net.add_edges(list(src), list(dst), [0.0] * len(pairs))  # weight 0: changes nothing until it's learned
-        for u in net.uids()[-len(pairs):].tolist():
-            self.born[u] = self.frame
+        self.born[net.uids()[-len(pairs):].numpy()] = self.frame
         return len(pairs)
 
     def _prune_weakest(self, count: int) -> int:
@@ -184,11 +210,10 @@ class StructuralPlasticity:
         net = self.net
         if count <= 0:
             return 0
-        uids = net.uids().tolist()
+        uids = net.uids().numpy()
         w = net.weights.detach().abs().clone()
-        for e, u in enumerate(uids):
-            if self.frame - self.born.get(u, 0) < MIN_AGE or u in self.locked:
-                w[e] = float("inf")
+        protected = (self.frame - self.born[uids] < MIN_AGE) | self.locked[uids]  # too young, or consolidated
+        w[torch.from_numpy(protected)] = float("inf")
         remove = torch.zeros(len(uids), dtype=torch.bool)
         fan_in = torch.bincount(net.edge_dst, minlength=net.num_nodes)
         fan_out = torch.bincount(net.edge_src, minlength=net.num_nodes)
@@ -203,9 +228,6 @@ class StructuralPlasticity:
             fan_out[s] -= 1
         if remove.any():
             net.remove_edges(~remove)
-            for u in torch.tensor(uids)[remove].tolist():
-                self.usage.pop(u, None)
-                self.born.pop(u, None)
         return int(remove.sum())
 
     def _consolidate(self) -> None:
@@ -214,7 +236,7 @@ class StructuralPlasticity:
         w = net.weights.detach().abs()
         if len(w) == 0:
             return
-        strong = w >= w.median()
-        for u, s in zip(net.uids().tolist(), strong.tolist()):
-            if s and self.frame - self.born.get(u, 0) >= MIN_AGE:
-                self.locked.add(u)
+        uids = net.uids().numpy()
+        strong = (w >= w.median()).numpy()
+        old = self.frame - self.born[uids] >= MIN_AGE
+        self.locked[uids[strong & old]] = True

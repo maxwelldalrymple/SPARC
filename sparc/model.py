@@ -21,12 +21,27 @@ connection weight, every node bias (which is also its mass) and W_in:
     parameter <- parameter - learning_rate * gradient
 """
 
+import numba
+import numpy as np
 import torch
 
 from .network import MNIST_PIXELS, Network, init_bounds
 
 FALLOFF_SCALE = 200.0  # distance at which a signal is halved
 EXTRA_TICKS = 2
+
+
+@numba.njit(cache=True)
+def _adam_step(p, g, m, v, b1, one_b1, b2, one_b2, c1, c2, lr, eps):
+    """One Adam update in place, every number rounded as the tensor version rounds it (float32 throughout, the same
+    order of operations), for a whole parameter in one compiled loop instead of a dozen tensor operations."""
+    for k in range(p.shape[0]):
+        gk = g[k]
+        mk = b1 * m[k] + one_b1 * gk
+        vk = b2 * v[k] + (one_b2 * gk) * gk
+        m[k] = mk
+        v[k] = vk
+        p[k] = p[k] - (lr * (mk / c1)) / (np.sqrt(vk / c2) + eps)
 
 
 def falloff(distance: torch.Tensor, scale: float | None = FALLOFF_SCALE) -> torch.Tensor:
@@ -192,7 +207,15 @@ class Trainer:
         self.steps += 1
         with torch.no_grad():
             for i, p in enumerate(params):
-                p -= self._delta(i, p.grad)
+                if self.optimizer == "adam" and p.dtype == torch.float32 and p.is_contiguous() and p.grad.is_contiguous():
+                    st = self._buffers(i, p.grad)
+                    b1, b2 = self.betas
+                    f = np.float32
+                    _adam_step(p.detach().view(-1).numpy(), p.grad.view(-1).numpy(), st["m"].view(-1).numpy(),
+                               st["v"].view(-1).numpy(), f(b1), f(1 - b1), f(b2), f(1 - b2), f(1 - b1 ** self.steps),
+                               f(1 - b2 ** self.steps), f(self.lr), f(self.eps))
+                else:
+                    p -= self._delta(i, p.grad)
         net = self.model.net
         # store plain tensors again so the physics (and the recorder) see the new values
         net.weights = net.weights.detach()

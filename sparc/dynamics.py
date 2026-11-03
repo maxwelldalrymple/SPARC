@@ -134,10 +134,11 @@ def pull_forces(pos, src, dst, weights):
     dist = np.linalg.norm(diff, axis=1, keepdims=True)
     unit = np.divide(diff, dist, out=np.zeros_like(diff), where=dist > 0)
     pull = np.abs(weights)[:, None] * unit
-    f = np.zeros_like(pos)
-    np.add.at(f, src, pull)
-    np.add.at(f, dst, -pull)
-    return f
+    # every connection pulls its source forward and its target back: summed per node in one pass per axis, in the
+    # same order np.add.at would (sources first, then targets), so the sums come out exactly the same, only faster
+    ends = np.concatenate([src, dst])
+    both = np.concatenate([pull, -pull])
+    return np.stack([np.bincount(ends, weights=both[:, k], minlength=len(pos)) for k in range(3)], axis=1)
 
 
 class DynamicsMotion:
@@ -202,9 +203,10 @@ class DynamicsMotion:
 
     def step(self, dt: float = 1.0) -> None:
         self.events = []
-        # connections can be added or pruned between frames, so read them fresh
+        # connections can be added or pruned between frames, so read them fresh (the linked pairs only when a
+        # collision asks: building that set every step was a measurable share of the step)
         net = self.net
-        self.connected = {(min(a, b), max(a, b)) for a, b in zip(net.edge_src.tolist(), net.edge_dst.tolist())}
+        self._connected = None
         self.fan_in = np.bincount(net.edge_dst.numpy(), minlength=net.num_nodes)
         moving = ~self.pinned
         accel = self._forces() * (self.inv_mass() * self.force_scale)[:, None]
@@ -237,7 +239,9 @@ class DynamicsMotion:
         n = len(self.pos)
         speed = np.linalg.norm(self.vel, axis=1)
         if n <= ALL_PAIRS_UP_TO:  # small networks: checking every pair at once beats building the zones
-            I, J = np.triu_indices(n, k=1)
+            if getattr(self, "_all_pairs", (0,))[0] != n:
+                self._all_pairs = (n, *np.triu_indices(n, k=1))
+            _, I, J = self._all_pairs
             return self._within_reach(I, J, r, speed, remaining)
         cell = 2 * r.max() + 2 * speed.max() * remaining + 1e-9
         keys = np.floor(self.pos / cell).astype(np.int64)
@@ -347,14 +351,18 @@ class DynamicsMotion:
     def _connect(self, i, j, speed_i, speed_j):
         """First touch between unconnected nodes: new connection from the faster to the slower."""
         key = (min(i, j), max(i, j))
-        if key in self.connected:
+        if getattr(self, "_connected", None) is None:  # this step's linked pairs, as one number per pair
+            net = self.net
+            a, b = net.edge_src.numpy(), net.edge_dst.numpy()
+            self._connected = set((np.minimum(a, b) * net.num_nodes + np.maximum(a, b)).tolist())
+        if key[0] * self.net.num_nodes + key[1] in self._connected:
             return False
         src, dst = (i, j) if speed_i >= speed_j else (j, i)
         self.fan_in[dst] += 1
         bound = float(init_bounds(torch.tensor(self.fan_in[dst])))
         w = (torch.rand(1, generator=self.gen, dtype=torch.float64) * 2 - 1) * bound
         self.net.add_edges([src], [dst], w.to(self.net.weights.dtype))
-        self.connected.add(key)
+        self._connected.add(key[0] * self.net.num_nodes + key[1])
         self.total_new_connections += 1
         return True
 
