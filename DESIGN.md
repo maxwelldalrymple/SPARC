@@ -609,3 +609,13 @@ a reference run (held-out results and a hash of every saved position: identical)
 Five sets x five seeds reproduce engine 3's run seed for seed (identical accuracy and loss). SPARC-dev-9, MNIST, 9
 epochs, alone: 18.3 -> 16.4 s (dense same shape 4.6 s: 3.6x). Learning step ~10.3 -> ~9.4 ms; what's left is the two
 compiled routines (~6.8 ms) and the image's input weights.
+
+### SPARC-dev-9 with fewer ticks (2026-11-03; 5 sets x 5 seeds; times MNIST 9 epochs, each alone)
+| ms per image | MNIST | Fashion | KMNIST | Organs | CIFAR | Average | Training | Prediction per image |
+|---|---|---|---|---|---|---|---|---|
+| 30 (SPARC-dev-9) | 96.8 | 88.6 | 94.1 | 94.6 | 42.1 | 83.25 | 16.3 s | 0.0117 ms |
+| 25 | 96.9 | 88.8 | 94.1 | 94.2 | 41.5 | 83.11 | 15.0 s | 0.0112 ms |
+| 20 | 97.0 | 88.2 (clearly worse) | 93.9 | 94.4 | 41.9 | 83.10 | 14.3 s | 0.0089 ms |
+A third fewer ticks buys only 1.14x (expected ~1.3x from the profile): the per-step costs that don't scale with ticks
+(the image's input weights, physics, rewiring, Adam) are a larger share than the profile suggested. Nothing adopted;
+awaiting the owner. Reports: *benchmark_ticks-*, *ticks-timing*.
