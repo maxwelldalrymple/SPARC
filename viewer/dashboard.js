@@ -32,6 +32,7 @@ export class Dashboard {
     this.classes = classesOf(run.manifest);
     const t = run.manifest.training;
     el("chart-probs").parentElement.hidden = !t;
+    el("confusion-card").hidden = !t;
     if (!t) {
       el("result-digit").textContent = "–";
       el("result-detail").textContent = "";
@@ -87,6 +88,7 @@ export class Dashboard {
       this.drawnFrame = frame;
       this.drawResult(frame);
       this.drawProbs(frame);
+      this.drawConfusion(frame);
       for (const c of this.charts) this.drawChart(c, frame);
     }
     this.drawKey(view);
@@ -150,6 +152,77 @@ export class Dashboard {
       }
       ctx.fillStyle = d === pick ? P.text : "#7f8796";
       ctx.fillText(short[d], x + bw / 2, h - 2);
+    }
+  }
+
+  // rows: the right answer; columns: the network's answer; each cell the share of its row. Held-out images at the
+  // latest check up to frame f; runs from before 2026-11-03 saved none, so the training images shown up to f instead
+  drawConfusion(f) {
+    const t = this.run.manifest.training;
+    if (!t) return;
+    const k = t.probs[0].length;
+    const v = t.validation;
+    let counts = null;
+    let note = "";
+    if (v?.confusion) {
+      let i = -1;
+      for (let j = 0; j < v.frames.length; j++) if (v.frames[j] <= f) i = j;
+      if (i >= 0) {
+        counts = v.confusion[i];
+        note = `${v.images[i].toLocaleString()} held-out images, checked at frame ${v.frames[i]}`;
+      }
+    }
+    if (!counts) {
+      counts = Array.from({ length: k }, () => new Array(k).fill(0));
+      let seen = 0;
+      for (let g = 0; g <= f; g++) {
+        const p = t.probs[g];
+        const label = this.labelAt(g);
+        if (label == null) continue;
+        counts[label][p.indexOf(Math.max(...p))]++;
+        seen++;
+      }
+      note = `${seen.toLocaleString()} training images shown so far (this run saved no held-out matrix)`;
+    }
+    const total = counts.flat().reduce((a, b) => a + b, 0);
+    const right = counts.reduce((a, row, r) => a + row[r], 0);
+    el("confusion-value").textContent = total ? pct(right / total) : "–";
+    el("confusion-note").textContent = note;
+
+    const canvas = el("chart-confusion");
+    const { short } = this.classes;
+    const left = this.classes.digits ? 16 : 40;
+    const top = this.classes.digits ? 14 : 36; // room for the tilted column names
+    const cell = Math.max(8, (canvas.clientWidth - left - 2) / k);
+    canvas.style.height = `${Math.ceil(top + cell * k + 2)}px`;
+    const { ctx } = this.context(canvas);
+    ctx.font = "9px -apple-system, sans-serif";
+    for (let r = 0; r < k; r++) {
+      const rowTotal = counts[r].reduce((a, b) => a + b, 0);
+      for (let c = 0; c < k; c++) {
+        const share = rowTotal ? counts[r][c] / rowTotal : 0;
+        const x = left + c * cell, y = top + r * cell;
+        ctx.fillStyle = r === c ? `rgba(63, 208, 122, ${0.08 + 0.9 * share})` // right: green
+          : `rgba(255, 107, 107, ${share > 0 ? 0.08 + Math.min(1, share * 3) * 0.85 : 0.03})`; // mistakes: red
+        ctx.fillRect(x + 0.5, y + 0.5, cell - 1, cell - 1);
+        if (share >= 0.01 && cell >= 16) {
+          ctx.fillStyle = share > 0.5 || (r !== c && share > 0.2) ? "#0b0d12" : "#c9cfda";
+          ctx.textAlign = "center";
+          ctx.fillText(String(Math.round(share * 100)), x + cell / 2, y + cell / 2 + 3);
+        }
+      }
+      ctx.fillStyle = "#7f8796"; // row: the right answer
+      ctx.textAlign = "right";
+      ctx.fillText(short[r], left - 3, top + r * cell + cell / 2 + 3);
+    }
+    for (let c = 0; c < k; c++) { // column: the network's answer, tilted when they're words
+      ctx.save();
+      ctx.translate(left + c * cell + cell / 2, top - 3);
+      if (!this.classes.digits) ctx.rotate(-Math.PI / 4);
+      ctx.textAlign = this.classes.digits ? "center" : "left";
+      ctx.fillStyle = "#7f8796";
+      ctx.fillText(short[c], 0, 0);
+      ctx.restore();
     }
   }
 

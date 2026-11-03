@@ -357,6 +357,11 @@
       <div class="card-label">Colour key</div>
       <div id="colour-key"></div>
     </div>
+    <div class="card" id="confusion-card" data-tip="Which answers the network mixes up. Each row is the right answer, each column the answer the network gave, and each cell the share of that row's images (%). The diagonal (green) is right; everything off it (red) is a mistake, so a bright red cell names a pair it confuses. Held-out images at the latest check up to this frame; older runs that never saved one use the training images shown so far.">
+      <div class="card-head"><span class="card-label">Confusion matrix</span><span class="card-value" id="confusion-value"></span></div>
+      <canvas id="chart-confusion" height="240"></canvas>
+      <span id="confusion-note" class="muted"></span>
+    </div>
   </aside>
 
   <footer id="controls">

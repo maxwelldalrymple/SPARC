@@ -302,7 +302,7 @@ def main() -> None:
     # per saved frame: averages over the learning steps since the previous frame (loss, accuracy and
     # confidence over every image in those batches), and the first image's own answer (probs)
     losses, accuracies, confidences, probs, grad_norms, weight_norms, epochs = [], [], [], [], [], [], []
-    val_frames, val_losses, val_accs, val_synops, val_images = [], [], [], [], []
+    val_frames, val_losses, val_accs, val_synops, val_images, val_confusion = [], [], [], [], [], []
 
     def spike_extras(m):
         """The firing of the batch's first image, tick by tick, for the viewer."""
@@ -372,6 +372,9 @@ def main() -> None:
         val_images.append(len(xs))
         val_losses.append(round(torch.nn.functional.cross_entropy(logits, ys).item(), 6))
         val_accs.append(round((logits.argmax(dim=1) == ys).float().mean().item(), 5))
+        # confusion matrix: row = the right answer, column = the network's answer, counts of held-out images
+        k = logits.shape[1]
+        val_confusion.append(torch.bincount(ys * k + logits.argmax(dim=1), minlength=k * k).view(k, k).tolist())
 
     # collisions between saved frames, re-timed in saved frames (absolute time, time within the frame)
     pending = []
@@ -470,7 +473,7 @@ def main() -> None:
             "train_seconds": round(train_seconds, 2), "train_images": train_images,
             "validation": None if val_x is None else {
                 "size": holdout, "images": val_images, "frames": val_frames, "loss": val_losses, "accuracy": val_accs,
-                "synops_per_image": val_synops},
+                "synops_per_image": val_synops, "confusion": val_confusion},
         }
     recorder.close()
     if args.save_model:

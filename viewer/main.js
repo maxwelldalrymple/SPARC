@@ -194,7 +194,25 @@ async function loadRun(name) {
   }
   manifest.weight_counts ??= manifest.weight_frames.map(() => manifest.edges);
   ui.message.textContent = "";
-  return { name, manifest, edges, positions, weights, biases, resultants, image, collisions, spiking, edgeBorn, edgeDied };
+  return { name, manifest, edges, positions, weights, biases, resultants, image, collisions, spiking, edgeBorn, edgeDied,
+    fit: fitBox(positions.subarray((manifest.frames - 1) * manifest.nodes * 3), manifest.bounds) };
+}
+
+// the box as drawn: from the furthest nodes out on each side in the last frame (where the viewer opens) plus 20% of
+// that span as padding (10% each side), so the outline hugs the network instead of the simulation's full space
+const FIT_PADDING = 0.1; // each side: 20% in all
+function fitBox(positions, bounds) {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < positions.length; i++) {
+    const k = i % 3;
+    if (positions[i] < lo[k]) lo[k] = positions[i];
+    if (positions[i] > hi[k]) hi[k] = positions[i];
+  }
+  return [0, 1, 2].map((k) => {
+    const span = Math.max(hi[k] - lo[k], bounds[k] * 0.05); // a flat layer still gets some depth
+    const mid = (lo[k] + hi[k]) / 2;
+    return [mid - span * (0.5 + FIT_PADDING), mid + span * (0.5 + FIT_PADDING)];
+  });
 }
 
 // index of the snapshot in effect at `frame` (last snapshot that started at or before it)
@@ -504,11 +522,12 @@ function applyWindow() {
   let whole = true;
   sliceAxis = -1;
   const stretch = stretchOf();
+  const base = run.fit.map(([lo, hi], k) => [lo * stretch[k], hi * stretch[k]]); // the whole box: nodes + 20%
   AXES.forEach((a, k) => {
-    const full = bounds[k] * stretch[k];
+    const full = base[k][1] - base[k][0];
     const size = (Math.min(Number(clipUi[a].size.value), 1000) / 1000) * full;
-    const centre = (Number(clipUi[a].pos.value) / 1000) * full;
-    const lo = THREE.MathUtils.clamp(centre - size / 2, 0, full - size);
+    const centre = base[k][0] + (Number(clipUi[a].pos.value) / 1000) * full;
+    const lo = THREE.MathUtils.clamp(centre - size / 2, base[k][0], base[k][1] - size);
     windowLo[k] = lo;
     windowHi[k] = lo + size;
     if (size < full) whole = false;
@@ -529,8 +548,8 @@ function applyWindow() {
   pickMesh.scale.set(...[0, 1, 2].map((k) => Math.max(size[k], bounds[k] * 0.06) / bounds[k]));
   // the layout packs boxes against each other's windows (positionBoxes)
   group.userData.window = { lo: [...windowLo], hi: [...windowHi] };
-  group.userData.full = [0, 1, 2].map((k) => bounds[k] * stretch[k]); // the grid makes room for a stretched box
-  inputImage?.stretch(stretch[1], stretch[2]);
+  group.userData.full = base.map(([lo, hi]) => hi - lo); // the grid makes room for the box as drawn
+  inputImage?.place(base[0][0], base[1], base[2]); // the image fills the box's left face
 
   // cutting planes, in world space (the box sits somewhere in the grid); a cross-section keeps a 1-unit slab
   if (whole) {
@@ -566,7 +585,7 @@ function applyWindow() {
   for (let k = 0; k < 3; k++) {
     const faces = k === sliceAxis ? [[windowLo[k], 0]] : [[windowLo[k], 1], [windowHi[k], -1]];
     for (const [face, inward] of faces) {
-      if (k !== sliceAxis && (face <= 0 || face >= bounds[k])) continue; // the box's own wall cuts nothing
+      if (k !== sliceAxis && (face <= base[k][0] || face >= base[k][1])) continue; // the box's own wall cuts nothing
       for (let i = 0; i < n; i++) {
         const r = nodeSizes[i] * radius;
         const d = Math.abs(current[i * 3 + k] - face);

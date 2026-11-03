@@ -73,18 +73,17 @@ export class InputImage {
     scene.add(this.group);
     this.parts = [plane, grid];
     this.caption = caption;
-    this.size = { height, labelHeight };
+    this.size = { width, height, labelHeight };
   }
 
-  // follow the box when it is stretched for viewing: the image grows with the wall, the caption stays readable
-  stretch(sy, sz) {
+  // fill the box's left face as drawn (x, and its [lo, hi] along y and z): it follows the box when the box is fitted
+  // to the nodes or stretched; the caption stays readable above it
+  place(x, [yLo, yHi], [zLo, zHi]) {
+    const { width, height, labelHeight } = this.size;
+    const sy = (yHi - yLo) / height, sz = (zHi - zLo) / width;
     for (const p of this.parts) p.scale.set(sz, sy, 1); // the group is turned, so its x runs along the box's z
-    const { height, labelHeight } = this.size;
-    this.group.position.y = (this.group.position.y / (this.sy ?? 1)) * sy;
-    this.group.position.z = (this.group.position.z / (this.sz ?? 1)) * sz;
+    this.group.position.set(x, (yLo + yHi) / 2, (zLo + zHi) / 2);
     this.caption.position.y = (height / 2) * sy + labelHeight * 1.6;
-    this.sy = sy;
-    this.sz = sz;
   }
 
   captionText(frame) {
