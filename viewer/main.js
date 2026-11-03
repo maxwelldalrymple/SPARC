@@ -1606,11 +1606,11 @@ const gizmo = new AxisGizmo(camera, controls, (dir) => {
 });
 renderer.domElement.addEventListener("pointerdown", () => { glide = null; }); // grabbing the view stops the glide
 
-// the mouse shows what a drag will do: holding Shift (pan mode) or dragging with the right button shows the pan
-// cross; dragging to turn the view shows a closed hand; Shift released or the drag ended puts it back
+// the mouse shows what a drag will do, like the axis gizmo: an open hand (drag to turn), a closed hand while turning;
+// holding Shift (pan mode) or dragging with the right button shows the pan cross
 let shiftHeld = false, dragging = null;
 function showCursor() {
-  renderer.domElement.style.cursor = dragging === "pan" || (shiftHeld && !dragging) ? "move" : dragging === "turn" ? "grabbing" : "";
+  renderer.domElement.style.cursor = dragging === "pan" || (shiftHeld && !dragging) ? "move" : dragging === "turn" ? "grabbing" : "grab";
 }
 window.addEventListener("keydown", (ev) => { if (ev.key === "Shift") { shiftHeld = true; showCursor(); } });
 window.addEventListener("keyup", (ev) => { if (ev.key === "Shift") { shiftHeld = false; showCursor(); } });
@@ -1620,6 +1620,7 @@ renderer.domElement.addEventListener("pointerdown", (ev) => {
   showCursor();
 });
 window.addEventListener("pointerup", () => { dragging = null; showCursor(); });
+showCursor();
 
 // double-click a ghost: add a box there with a run in it; double-click a box: centre on it
 renderer.domElement.addEventListener("dblclick", (ev) => {
