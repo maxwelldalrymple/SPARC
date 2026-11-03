@@ -265,7 +265,16 @@ def train_baseline(name, seed, epochs, batch, images, labels, norm="centre", lr_
     }
 
 
-def start_sparc(name, seed, epochs, batch, threads, data="mnist", norm="centre", lr_decay="none", save=None):
+def on_battery() -> bool:
+    """True when this Mac runs on battery (pmset says so); anywhere else, False."""
+    try:
+        return "Battery Power" in subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True).stdout
+    except OSError:
+        return False
+
+
+def start_sparc(name, seed, epochs, batch, threads, data="mnist", norm="centre", lr_decay="none", save=None,
+                polite=False):
     """Launch one SPARC run in the background (sparc.run --dataset); read it back with finish_sparc."""
     run_name = f"bench-{name}-s{seed}" if data == "mnist" else f"bench-{data}-{name}-s{seed}"
     if lr_decay != "none":
@@ -277,6 +286,8 @@ def start_sparc(name, seed, epochs, batch, threads, data="mnist", norm="centre",
     args += SPARC_FLAGS[name]
     if save:  # keep the trained model and its settings (checkpoints/<label>/<model>_<data>_seed<n>.pt)
         args += ["--save-model", str(ROOT / "checkpoints" / save / f"{name}_{data}_seed{seed}.pt")]
+    if polite:  # low priority: gives way to whatever you're using the computer for
+        args = ["nice", "-n", "10", *args]
     env = {**os.environ, "OMP_NUM_THREADS": str(threads)}
     proc = subprocess.Popen(args, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     return {"name": name, "seed": seed, "run": run_name, "proc": proc, "start": time.perf_counter()}
@@ -326,6 +337,9 @@ def main() -> None:
     parser.add_argument("--batch", type=int, default=64)
     parser.add_argument("--label", default="SPARC-1", help="the SPARC version being benchmarked (saved with the results)")
     parser.add_argument("--threads", type=int, default=4, help="CPU threads every model gets (the same for all)")
+    parser.add_argument("--workers", type=int, default=1,
+                        help="SPARC runs at a time, each on one core at low priority (accuracy is identical; training "
+                             "times are no longer fair, so speed comparisons use 1); back to 1 on battery")
     parser.add_argument("--parallel", action="store_true",
                         help="run the SPARC models side by side: much faster, but their times are no longer fair")
     parser.add_argument("--keep-runs", action="store_true", help="keep the SPARC runs in runs/ to watch in the viewer")
@@ -361,10 +375,32 @@ def main() -> None:
             for s in seeds:
                 results[m][s] = train_baseline(m, s, args.epochs, args.batch, images, labels, args.norm, args.lr_decay)
                 print(f"{m:12s} seed {s}: held-out {results[m][s]['accuracy']:.1%} ({results[m][s]['seconds']}s)", flush=True)
-    for m, s in sparc_runs:
-        job = jobs.pop(0) if args.parallel else start_sparc(m, s, args.epochs, args.batch, args.threads, args.data, args.norm, args.lr_decay, save=args.label.lower().replace(" ", "-"))
-        results[m][s] = r = finish_sparc(job, args.keep_runs)
-        print(f"{m:12s} seed {s}: held-out {r['accuracy']:.1%} ({r['seconds']}s training)", flush=True)
+    workers = args.workers
+    if workers > 1 and on_battery():
+        print("on battery: one run at a time", flush=True)
+        workers = 1
+    save = args.label.lower().replace(" ", "-")
+    if args.parallel:
+        for m, s in sparc_runs:
+            results[m][s] = r = finish_sparc(jobs.pop(0), args.keep_runs)
+            print(f"{m:12s} seed {s}: held-out {r['accuracy']:.1%} ({r['seconds']}s training)", flush=True)
+    else:  # one at a time (fair timing), or `workers` at a time, each on one core at low priority
+        waiting, running = list(sparc_runs), []
+        while waiting or running:
+            while waiting and len(running) < workers:
+                m, s = waiting.pop(0)
+                running.append((m, s, start_sparc(m, s, args.epochs, args.batch, 1 if workers > 1 else args.threads,
+                                                  args.data, args.norm, args.lr_decay, save=save, polite=workers > 1)))
+            done = [item for item in running if item[2]["proc"].poll() is not None] if workers > 1 else running[:1]
+            if not done:
+                time.sleep(1)
+                continue
+            for item in done:
+                running.remove(item)
+                m, s, job = item
+                results[m][s] = r = finish_sparc(job, args.keep_runs)
+                print(f"{m:12s} seed {s}: held-out {r['accuracy']:.1%} ({r['seconds']}s training)", flush=True)
+    args.parallel = args.parallel or workers > 1  # the saved results say the times aren't fair
 
     write_results(results, models, seeds, args, started)
 
