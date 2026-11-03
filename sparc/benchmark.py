@@ -85,6 +85,7 @@ DESCRIPTIONS = {
     "s6-pull": "SPARC-6 keeping half of the connections' pull while the error moves the nodes (holds each layer together)",
     "s6-lateral": "SPARC-6 with connections within each layer too (20% of the pairs, nearest likeliest), as in cortex",
     "s6-lat-pull": "SPARC-6 with both: connections within each layer, and half of the connections' pull kept",
+    "sparc-7": "SPARC-7: SPARC-6 learning from 128 images per step and looking at each for 30 ms (2.6x faster)",
     "sparc-6": "SPARC-6: SPARC-5 with weaker signals (x0.4), so the first layer no longer fires near flat out",
     "sparc-5": "SPARC-5: SPARC-4 with a softer surrogate gradient (slope 5); pair with --lr-decay cosine",
     "l4-cos": "SPARC-4 with a cooling learning rate (cosine to zero by the last step)",
@@ -126,7 +127,7 @@ BOTTLENECKS = ["s5-cap", "s5-dense", "s5-gain", "s5-gain5", "s5-gain4", "s5-gain
 TIERS = {
     "Peers": ["mlp-layout", "snn-standard"],
     "Ablations": ["sparc", "sparc-no-move", "sparc-no-rewire", "sparc-static"],
-    "Candidates": ["sparc-6", "sparc-5", "sparc-4", "sparc-3", "sparc-3-long", "sparc-2"],
+    "Candidates": ["sparc-7", "sparc-6", "sparc-5", "sparc-4", "sparc-3", "sparc-3-long", "sparc-2"],
     "Experiments": ["sparc-guided", "sparc-learned", "sparc-settle"],
     "Layouts": ["sparc-3-w3", "snn-w3", "mlp-w3", "sparc-3-w2", "snn-w2", "mlp-w2"],
     "Sweep": ["s2-gain", "s2-voltage", "s2-fast", "s2-window", "s2-nodale", "s2-dense", "s2-reach"],
@@ -141,7 +142,7 @@ BASELINES = ("logistic", "mlp-layout", "mlp-128", "cnn", "mlp-w3", "mlp-w2")
 SPARC_MODELS = ("snn-standard", "sparc", "sparc-no-move", "sparc-no-rewire", "sparc-static",
                 "sparc-guided", "sparc-learned", "sparc-settle", "sparc-2",
                 "sparc-3", "sparc-3-long", "s2-gain", "s2-voltage", "s2-fast", "s2-window", "s2-nodale", "s2-dense", "s2-reach",
-                "sparc-3-w3", "sparc-3-w2", "snn-w3", "snn-w2", "sparc-4", "sparc-5", "sparc-6", *LEARNING, *BOTTLENECKS, *SPEED, *EDGES)
+                "sparc-3-w3", "sparc-3-w2", "snn-w3", "snn-w2", "sparc-4", "sparc-5", "sparc-6", "sparc-7", *LEARNING, *BOTTLENECKS, *SPEED, *EDGES)
 # how each spiking model is run (sparc.run --dataset plus these)
 # the standard spiking net: textbook neurons, every connection, no space or physics
 SNN = ["--neuron", "spiking", "--density", "1", "--falloff", "0", "--motion", "random", "--speed", "0",
@@ -168,6 +169,7 @@ SPARC_FLAGS = {
                          "--readout", "voltage", "--layers", layers, "--bounds", box] for k, (layers, box, _) in WIDE.items()},
     **{k: ["--rewire", "guided", "--move", "learned", "--settle", "--conduction-speed", "300", "--readout", "voltage",
            "--layers", WIDE["w2"][0], "--bounds", WIDE["w2"][1], *extra] for k, extra in {"l4-cos": ["--lr-decay", "cosine"], "l4-long": ["--lr-decay", "cosine", "--epochs", "9"], "l4-slope5": ["--slope", "5"], "sparc-5": ["--slope", "5"], "sparc-6": ["--slope", "5", "--gain", "0.4"],
+        "sparc-7": ["--slope", "5", "--gain", "0.4", "--batch", "128", "--ticks", "30"],
         "s6-b128": ["--slope", "5", "--gain", "0.4", "--batch", "128"],
         "s6-w30": ["--slope", "5", "--gain", "0.4", "--ticks", "30"],
         "s6-fast": ["--slope", "5", "--gain", "0.4", "--batch", "128", "--ticks", "30"],

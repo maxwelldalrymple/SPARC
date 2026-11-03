@@ -454,3 +454,10 @@ Report: the newest benchmarks/*benchmark-suite_sparc-6-speed_run01. Trained mode
 - 30 ms per image is faster and better: +0.5 on average, ahead on 4 of 5 (Organs -0.2, inside the seed spread of ±1.1).
 - Both together: 2.6x faster for +0.2 on average; MNIST -0.3, KMNIST -0.2 and Organs -0.6 are all inside their seed spreads.
 - Batch 128 alone costs a little (-0.3) and is the slower of the two single changes.
+
+### SPARC-7 (owner, 2026-11-03)
+SPARC-7 = SPARC-6 learning from 128 images per step (`--batch 128`) and looking at each image for 30 ms (`--ticks 30`).
+Flags: `--rewire guided --move learned --settle --conduction-speed 300 --readout voltage --layers 11x11,6x6
+--bounds 550,1000,1000 --slope 5 --gain 0.4 --batch 128 --ticks 30`; benchmark model `sparc-7`.
+5-seed result (3 epochs): 95.4 / 86.9 / 91.7 / 88.1 / 36.6, average 79.7 (SPARC-6 79.5), training 2.6x faster (21 s vs 55 s).
+Every per-data-set difference from SPARC-6 is inside the seed spread. SPARC-6 is kept (git tag sparc-6) to restore or compare.

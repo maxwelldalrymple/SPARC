@@ -28,7 +28,7 @@ COLORS = {  # peers blue, SPARC and its ablations red (lighter = more switched o
     "sparc-3": "#0b7285", "sparc-3-long": "#15aabf",
     "s2-gain": "#e8590c", "s2-voltage": "#ae3ec9", "s2-fast": "#1c7ed6", "s2-window": "#0ca678",
     "s2-nodale": "#868e96", "s2-dense": "#f08c00", "s2-reach": "#d6336c",
-    "sparc-6": "#3d0000", "sparc-5": "#6b0000", "sparc-4": "#a51111", "sparc-3-w3": "#c92a2a", "sparc-3-w2": "#ff6b6b", "mlp-w3": "#1c7ed6", "mlp-w2": "#74c0fc", "snn-w3": "#5f3dc4", "snn-w2": "#9775fa",
+    "sparc-7": "#1f0000", "sparc-6": "#3d0000", "sparc-5": "#6b0000", "sparc-4": "#a51111", "sparc-3-w3": "#c92a2a", "sparc-3-w2": "#ff6b6b", "mlp-w3": "#1c7ed6", "mlp-w2": "#74c0fc", "snn-w3": "#5f3dc4", "snn-w2": "#9775fa",
 }
 TIER_NOTES = {
     "Peers": "the fair competition: the same kind and size of network, the same data",
@@ -50,7 +50,7 @@ def name(model, label):
             "logistic": "Logistic regression", "sparc-guided": "Guided rewiring", "sparc-learned": "Learned movement",
             "sparc-settle": "Critical period", "sparc-2": "SPARC-2", "sparc-3": "SPARC-3",
             "sparc-3-long": "SPARC-3, 120 ms window",
-            "sparc-6": "SPARC-6", "sparc-5": "SPARC-5",
+            "sparc-7": "SPARC-7", "sparc-6": "SPARC-6", "sparc-5": "SPARC-5",
             "s6-b128": "SPARC-6, batch 128", "s6-w30": "SPARC-6, 30 ms per image",
             "s6-fast": "SPARC-6, batch 128 + 30 ms",
             "s6-r150": "SPARC-6, personal space 150", "s6-r90": "SPARC-6, personal space 90", "s6-pull": "SPARC-6, half the connection pull kept",

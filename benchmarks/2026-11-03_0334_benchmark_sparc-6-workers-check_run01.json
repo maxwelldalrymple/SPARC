@@ -1,0 +1,122 @@
+{
+ "label": "SPARC-6 workers check",
+ "data": "mnist",
+ "norm": "centre",
+ "lr_decay": "none",
+ "date": "2026-11-03T03:34",
+ "epochs": 3,
+ "batch": 64,
+ "seeds": [
+  1,
+  2,
+  3,
+  4
+ ],
+ "holdout": 2000,
+ "baseline_lr": 0.001,
+ "threads": 4,
+ "timing": "side by side (not fair)",
+ "tiers": {
+  "Peers": [],
+  "Ablations": [],
+  "Candidates": [
+   "sparc-6"
+  ],
+  "Experiments": [],
+  "Layouts": [],
+  "Sweep": [],
+  "Learning": [],
+  "Bottlenecks": [],
+  "Speed": [
+   "sparc-6"
+  ],
+  "Edges": [
+   "sparc-6"
+  ],
+  "References": []
+ },
+ "results": {
+  "sparc-6": {
+   "1": {
+    "accuracy": 0.958,
+    "per_epoch": [
+     0.9405,
+     0.953,
+     0.958
+    ],
+    "loss": 0.155663,
+    "params": 96302,
+    "ops": 98776,
+    "ms_per_image": 0.455,
+    "seconds": 54.6,
+    "wall_seconds": 60.3
+   },
+   "2": {
+    "accuracy": 0.9515,
+    "per_epoch": [
+     0.9435,
+     0.948,
+     0.9515
+    ],
+    "loss": 0.149755,
+    "params": 96293,
+    "ops": 99090,
+    "ms_per_image": 0.4548,
+    "seconds": 54.6,
+    "wall_seconds": 60.3
+   },
+   "3": {
+    "accuracy": 0.949,
+    "per_epoch": [
+     0.942,
+     0.9495,
+     0.949
+    ],
+    "loss": 0.165363,
+    "params": 96274,
+    "ops": 98894,
+    "ms_per_image": 0.459,
+    "seconds": 55.1,
+    "wall_seconds": 60.3
+   },
+   "4": {
+    "accuracy": 0.959,
+    "per_epoch": [
+     0.9405,
+     0.9545,
+     0.959
+    ],
+    "loss": 0.14915,
+    "params": 96205,
+    "ops": 98515,
+    "ms_per_image": 0.4525,
+    "seconds": 54.3,
+    "wall_seconds": 60.3
+   }
+  }
+ },
+ "summary": {
+  "sparc-6": {
+   "mean": 0.954375,
+   "sd": 0.004888336458687481,
+   "per_seed": [
+    0.958,
+    0.9515,
+    0.949,
+    0.959
+   ],
+   "loss": 0.15498275,
+   "params": 96268,
+   "ops": 98819,
+   "ms_per_image": 0.455325,
+   "seconds": 54.65,
+   "per_epoch": [
+    0.9416249999999999,
+    0.9512499999999999,
+    0.954375
+   ],
+   "acc_per_k_params": 0.991373041924627,
+   "acc_per_m_ops": 965.780872099495
+  }
+ }
+}

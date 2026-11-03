@@ -216,8 +216,9 @@ def main() -> None:
     sparc4 = sparc3 and wide  # SPARC-3 in the wide layout
     sparc5 = sparc4 and args.slope == 5  # SPARC-4 with the softer surrogate gradient
     sparc6 = core3 and wide and args.slope == 5 and args.gain == 0.4  # SPARC-5 with weaker signals
-    version = "SPARC-6" if sparc6 else "SPARC-5" if sparc5 else "SPARC-4" if sparc4 else "SPARC-3" if sparc3 else "SPARC-2" if sparc2 else MODEL
-    exact = sparc3 or sparc6 or (sparc2 and args.conduction_speed == 100.0 and args.readout == "spikes" and args.gain == 1.0)
+    sparc7 = sparc6 and args.batch == 128 and args.ticks == 30  # SPARC-6, 128 images per step, 30 ms per image
+    version = "SPARC-7" if sparc7 else "SPARC-6" if sparc6 else "SPARC-5" if sparc5 else "SPARC-4" if sparc4 else "SPARC-3" if sparc3 else "SPARC-2" if sparc2 else MODEL
+    exact = sparc3 or sparc6 or sparc7 or (sparc2 and args.conduction_speed == 100.0 and args.readout == "spikes" and args.gain == 1.0)
     recorder.meta["model"] = (version if exact or not experiment else f"{version} variant") if full else f"{MODEL} variant"
     recorder.meta["experiment"] = {"rewire": args.rewire, "move": args.move, "settle": args.settle,
                                    "readout": args.readout, "gain": args.gain, "conduction_speed": args.conduction_speed,
