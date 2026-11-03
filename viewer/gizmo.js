@@ -1,7 +1,8 @@
 // The axis gizmo in the corner, like Blender's: three coloured axes that turn with the camera. Click a ball to
 // look straight along that axis (X, Y, Z or the opposite side); drag anywhere on it to turn the view around
-// what you're looking at, freely about every axis (over the top too, never flipping). Double-click it to set the
-// view spinning on its own; a power bar under it sets how fast (all the way left stops it).
+// what you're looking at, freely about every axis (over the top too, never flipping). Double-click a ball to set the
+// selected cell spinning about that axis (the cell turns, the camera stays put; every cell spins on its own); a
+// power bar across the top sets how fast. The spinning itself lives in main.js (onSpin, onSpeed, onStop, onReset).
 
 import * as THREE from "three";
 
@@ -18,7 +19,8 @@ const DRAG_SPEED = 0.012; // radians per px
 const MIN_SPIN = 0.002, MAX_SPIN = 10000 * 2 * Math.PI; // radians per second
 const BAR_STEPS = 1000;
 const DOUBLE_CLICK_MS = 260; // a click waits this long to see whether a second one makes it a double-click
-const spinOf = (v) => (v <= 0 ? 0 : MIN_SPIN * (MAX_SPIN / MIN_SPIN) ** (v / BAR_STEPS));
+export const spinOf = (v) => (v <= 0 ? 0 : MIN_SPIN * (MAX_SPIN / MIN_SPIN) ** (v / BAR_STEPS));
+export const SPIN_START = 400; // the bar's starting point: about 19 turns a minute
 
 export class AxisGizmo {
   // camera, controls (OrbitControls), lookAlong(direction): glide the camera to view from that direction
@@ -28,7 +30,7 @@ export class AxisGizmo {
     this.lookAlong = lookAlong;
     this.canvas = document.createElement("canvas");
     this.canvas.id = "axis-gizmo";
-    this.canvas.dataset.tip = "Click X, Y or Z to look straight along that axis (the plain balls: from the other side). Drag to turn the view. Double-click a ball to spin the view about that axis, or anywhere else on it to spin about the screen's vertical; double-click again to stop.";
+    this.canvas.dataset.tip = "Click X, Y or Z to look straight along that axis (the plain balls: from the other side). Drag to turn the view. Double-click a ball to spin the selected cell about that axis (each cell spins on its own), or anywhere else on it to spin it about the screen's vertical; double-click again to stop.";
     this.wrap = document.createElement("div");
     this.wrap.id = "axis-gizmo-wrap";
     // the power bar: long, across the top of the view, so the speed can be set finely from crawl to blur
@@ -39,33 +41,40 @@ export class AxisGizmo {
     this.power.type = "range";
     this.power.min = "0";
     this.power.max = String(BAR_STEPS);
-    this.power.value = "400"; // about 19 turns a minute
+    this.power.value = String(SPIN_START);
     this.power.setAttribute("aria-label", "Spin speed");
-    this.power.dataset.tip = "Spin speed, from almost still (left) to a blur (right); all the way left stops it. Double-click the axes again to stop.";
+    this.power.dataset.tip = "The selected cell's spin speed, from almost still (left) to a solid blur (right); all the way left stops it.";
     this.speedLabel = document.createElement("span");
     this.power.addEventListener("input", () => {
-      if (Number(this.power.value) === 0) this.setSpin(false);
+      if (Number(this.power.value) === 0) return this.onStop?.();
+      this.onSpeed?.(Number(this.power.value));
       this.showSpeed();
     });
     const stop = document.createElement("button");
     stop.textContent = "Stop";
-    stop.addEventListener("click", () => this.setSpin(false));
+    stop.dataset.tip = "Stop this cell where it is.";
+    stop.addEventListener("click", () => this.onStop?.());
+    const reset = document.createElement("button");
+    reset.textContent = "Straighten";
+    reset.dataset.tip = "Stop and turn this cell back to how it started.";
+    reset.addEventListener("click", () => this.onReset?.());
     this.axisLabel = document.createElement("b");
-    this.bar.append(this.axisLabel, this.power, this.speedLabel, stop);
+    this.bar.append(this.axisLabel, this.power, this.speedLabel, stop, reset);
     this.wrap.append(this.canvas);
     document.body.append(this.wrap, this.bar);
-    this.spinning = false;
-    // double-click a ball: spin about that axis (a plain ring: the other way round); elsewhere on it: about the
-    // screen's vertical. Double-clicking again (or Stop) stops it
-    this.spinAxis = null;
+    this.spinning = false; // the selected cell's (main.js shows it with showSpin)
+    // double-click a ball: spin the selected cell about that axis (a plain ring: the other way round); elsewhere on
+    // it: about the screen's vertical. Double-clicking elsewhere while it spins (or Stop) stops it
     this.canvas.addEventListener("dblclick", (ev) => {
       clearTimeout(this.clickTimer); // a double-click: the view doesn't swing first
       this.clickTimer = null;
       const ball = this.clickBall ?? this.ballAt(ev); // the ball under the FIRST click, before anything moved
       this.clickBall = null;
-      if (this.spinning && !ball) return this.setSpin(false);
-      this.spinAxis = ball ? { dir: ball.dir.clone(), name: (ball.positive ? "" : "−") + AXES.find((a) => Math.abs(a.dir.dot(ball.dir)) > 0.5).label } : null;
-      this.setSpin(true);
+      if (this.spinning && !ball) return this.onStop?.();
+      const axis = ball
+        ? { dir: ball.dir.clone(), name: (ball.positive ? "" : "−") + AXES.find((a) => Math.abs(a.dir.dot(ball.dir)) > 0.5).label }
+        : { dir: new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion), name: "the screen's vertical" };
+      this.onSpin?.(axis, Number(this.power.value) || SPIN_START);
     });
     this.balls = [];
     this.hover = null;
@@ -121,12 +130,13 @@ export class AxisGizmo {
     this.camera.lookAt(target);
   }
 
-  setSpin(on) {
-    if (on) this.onSpinStart?.(this.spinAxis?.dir ?? null); // centre on the cell, square up to the axis (main.js)
-    this.spinning = on;
-    this.bar.hidden = !on;
-    this.axisLabel.textContent = this.spinAxis ? `Spin about ${this.spinAxis.name}` : "Spin";
-    if (on && Number(this.power.value) === 0) this.power.value = "400"; // about 19 turns a minute
+  // show the selected cell's spin in the bar ({ name, power } or null when it isn't spinning)
+  showSpin(spin) {
+    this.spinning = !!spin;
+    this.bar.hidden = !spin;
+    if (!spin) return;
+    this.axisLabel.textContent = `Spin about ${spin.name}`;
+    this.power.value = String(spin.power);
     this.showSpeed();
   }
 
@@ -136,20 +146,6 @@ export class AxisGizmo {
       : rpm > 0 ? `1 turn / ${Math.round(1 / rpm)} min` : "stopped";
   }
 
-  // auto-spin: how far to turn this frame at the power bar's speed (0 while stopped or while you drag the gizmo)
-  spinAngle(dt) {
-    return this.spinning && !this.drag ? spinOf(Number(this.power.value)) * dt : 0;
-  }
-
-  // turn by `angle` about the chosen axis (fixed in the scene), or about the screen's vertical when none was chosen
-  spinBy(angle) {
-    if (!this.spinAxis) return this.turn(new THREE.Vector3(0, 1, 0), angle);
-    const target = this.controls.target;
-    const q = new THREE.Quaternion().setFromAxisAngle(this.spinAxis.dir, angle);
-    this.camera.position.sub(target).applyQuaternion(q).add(target);
-    this.camera.up.applyQuaternion(q);
-    this.camera.lookAt(target);
-  }
 
   ballAt(ev) {
     const r = this.canvas.getBoundingClientRect();

@@ -20,7 +20,7 @@ import { VectorSpacePanel } from "./vectorSpace.js";
 import { Dashboard } from "./dashboard.js";
 import { classesOf } from "./classes.js";
 import { setupRail } from "./rail.js";
-import { AxisGizmo } from "./gizmo.js";
+import { AxisGizmo, spinOf } from "./gizmo.js";
 
 const RECORDED_FPS = 30;
 // all colours come from the palette (palette.js)
@@ -602,17 +602,17 @@ function applyWindow() {
   group.userData.full = base.map(([lo, hi]) => hi - lo); // the grid makes room for the box as drawn
   inputImage?.place(base[0][0], base[1], base[2]); // the image fills the box's left face
 
-  // cutting planes, in world space (the box sits somewhere in the grid); a cross-section keeps a 1-unit slab
+  // cutting planes: set in the box's own space, then carried into the world (where the box sits in the grid, and
+  // however its cell is turned by a spin); a cross-section keeps a 1-unit slab
   if (whole) {
     clipPlanes.length = 0;
   } else {
-    const o = group.position;
-    const offset = [o.x, o.y, o.z];
+    group.updateMatrixWorld();
     while (clipPlanes.length < 6) clipPlanes.push(new THREE.Plane());
     for (let k = 0; k < 3; k++) {
       const pad = k === sliceAxis ? 0.5 : 0;
-      clipPlanes[k * 2].set(NORMALS[k], -(windowLo[k] - pad + offset[k])); // keeps >= lo
-      clipPlanes[k * 2 + 1].set(NORMALS[k].clone().negate(), windowHi[k] + pad + offset[k]); // keeps <= hi
+      clipPlanes[k * 2].set(NORMALS[k], -(windowLo[k] - pad)).applyMatrix4(group.matrixWorld); // keeps >= lo
+      clipPlanes[k * 2 + 1].set(NORMALS[k].clone().negate(), windowHi[k] + pad).applyMatrix4(group.matrixWorld); // <= hi
     }
   }
   group.traverse((obj) => {
@@ -1419,6 +1419,7 @@ function select(box) {
   hidePanel.picks = box.hide ? structuredClone(box.hide.picks) : [];
   colourPanel.entries = box.hide?.colours ? structuredClone(box.hide.colours) : [];
   colourPanel.render();
+  gizmo.showSpin(box.spin ?? null); // the spin bar shows this cell's own spin
   if (run) showBoxInUi();
   else ui.run.value = box.runName ?? ui.run.value;
   outlineBoxes();
@@ -1468,6 +1469,7 @@ function positionBoxes() {
   for (const b of boxes) {
     const w = windowOf(b, full);
     b.state.group.position.set(...[0, 1, 2].map((k) => lineStart(b, k, full) - w.lo[k]));
+    orientCell(b);
   }
   for (const g of ghosts.children) g.position.set(...[0, 1, 2].map((k) => lineStart(g.userData.slot, k, full)));
 }
@@ -1973,19 +1975,70 @@ function loop() {
   stepGlide(dt);
   controls.update();
   fadeGhosts();
-  const spin = glide ? 0 : gizmo.spinAngle(dt); // a spin waits for the view to settle onto its axis
-  if (spin > BLUR_STEP) renderSpin(spin);
+  // spinning cells: how far each turns this frame (a spin waits for the view to settle onto its axis)
+  let most = 0;
+  for (const b of boxes) {
+    if (!b.spin) continue;
+    b.spin.delta = glide ? 0 : spinOf(b.spin.power) * dt;
+    most = Math.max(most, b.spin.delta);
+  }
+  if (most > BLUR_FROM) renderSpin(most); // slow spins draw plainly; from a few degrees a frame, blended
   else {
-    if (spin) gizmo.spinBy(spin);
+    for (const b of boxes) if (b.spin) turnCell(b, b.spin.angle + b.spin.delta);
     renderer.render(scene, camera);
   }
   gizmo.update();
 }
 
-// starting a spin: the view centres on the cell (its middle, so it turns in place rather than swinging around some
-// other point) and squares up to the axis: side-on with the axis straight up the screen, or, when you were already
-// looking along the axis, straight down it. No axis (spin about the screen's vertical): just centre on the cell.
-gizmo.onSpinStart = (axis) => {
+// ---------- spinning cells ----------
+// Each cell can spin on its own, in its own spot: the cell turns about its own middle (the camera stays put, and its
+// neighbours don't move). box.spin = { axis (world direction), name, power (the bar's 0..1000), angle, base (how the
+// cell was turned when this spin began) }; box.turned = how it is turned now (kept when it stops).
+function orientCell(box) {
+  const group = box.state.group;
+  if (!group) return;
+  const q = box.turned ?? IDENTITY;
+  const w = group.userData.window;
+  const mid = w ? new THREE.Vector3(...[0, 1, 2].map((k) => (w.lo[k] + w.hi[k]) / 2)) : new THREE.Vector3();
+  group.quaternion.copy(q);
+  group.position.add(mid.clone().sub(mid.clone().applyQuaternion(q))); // about its own middle, not its corner
+}
+const IDENTITY = new THREE.Quaternion();
+function turnCell(box, angle) {
+  const s = box.spin;
+  s.angle = angle % (2 * Math.PI);
+  box.turned = new THREE.Quaternion().setFromAxisAngle(s.axis, s.angle).multiply(s.base);
+  const g = box.state.group;
+  if (g) {
+    g.quaternion.identity(); // back to its unturned spot, then turned in place
+    positionBoxes();
+  }
+}
+gizmo.onSpin = (axis, power) => {
+  if (!selected) return;
+  selected.spin = { axis: axis.dir.clone().normalize(), name: axis.name, power, angle: 0, base: (selected.turned ?? IDENTITY).clone() };
+  gizmo.showSpin(selected.spin);
+  squareUpTo(axis.dir);
+};
+gizmo.onSpeed = (power) => {
+  if (selected?.spin) selected.spin.power = power;
+};
+gizmo.onStop = () => {
+  if (selected) selected.spin = null; // stays turned where it stopped
+  gizmo.showSpin(null);
+};
+gizmo.onReset = () => {
+  if (!selected) return;
+  selected.spin = null;
+  selected.turned = null;
+  selected.state.group?.quaternion.identity();
+  positionBoxes();
+  gizmo.showSpin(null);
+};
+
+// starting a spin: the view centres on the cell and squares up to the axis: side-on with the axis straight up the
+// screen, or, when you were already looking along the axis, straight down it
+function squareUpTo(axis) {
   const box = selected ?? boxes[0];
   if (!box?.state.pickMesh) return;
   scene.updateMatrixWorld();
@@ -2007,13 +2060,14 @@ gizmo.onSpinStart = (axis) => {
   }
   glide = { fromPos: camera.position.clone(), fromTarget: controls.target.clone(), toTarget: centre, t: 0, distance,
     fromView: camera.quaternion.clone(), toView };
-};
+}
 
 // A fast spin, drawn so it reads: each frame holds every in-between angle of the turn it covers (no jumping, which
 // strobes and looks like it turns the wrong way or about another axis). Each pixel keeps its brightest value over
 // those angles, so what the cell sweeps through stays fully visible; from one turn a frame up (60+ turns a second)
 // every frame holds a whole turn and the cell reads as one solid shape of revolution.
 const BLUR_STEP = 0.03; // radians between blended angles (finer looks smoother, costs more)
+const BLUR_FROM = 0.08; // radians a frame (about 5 degrees) from which a spin is blended
 const BLUR_MAX = 48; // blended angles per frame at most
 const BLUR_SCALE = 0.5; // the blended frames are drawn at half resolution (the blur hides it; 4x less to draw)
 let blurTargets = null;
@@ -2023,7 +2077,7 @@ const blurQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2),
 const blurScene = new THREE.Scene().add(blurQuad);
 const KEEP_BRIGHTEST = { blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation,
   blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor };
-function renderSpin(angle) {
+function renderSpin(most) {
   const size = renderer.getDrawingBufferSize(new THREE.Vector2()).multiplyScalar(BLUR_SCALE).floor();
   if (!blurTargets || blurTargets.sub.width !== size.x || blurTargets.sub.height !== size.y) {
     blurTargets?.sub.dispose();
@@ -2033,13 +2087,13 @@ function renderSpin(angle) {
       sum: new THREE.WebGLRenderTarget(size.x, size.y),
     };
   }
-  const sweep = Math.min(angle, 2 * Math.PI);
-  const k = Math.min(BLUR_MAX, Math.max(2, Math.ceil(sweep / BLUR_STEP)));
+  const k = Math.min(BLUR_MAX, Math.max(2, Math.ceil(Math.min(most, 2 * Math.PI) / BLUR_STEP)));
+  const start = new Map(boxes.filter((b) => b.spin).map((b) => [b, b.spin.angle]));
   const m = blurQuad.material;
   Object.assign(m, KEEP_BRIGHTEST, { map: blurTargets.sub.texture });
   m.needsUpdate = true;
   for (let i = 0; i < k; i++) {
-    gizmo.spinBy(sweep / k);
+    for (const [b, a] of start) turnCell(b, a + (Math.min(b.spin.delta, 2 * Math.PI) * (i + 1)) / k); // each its own sweep
     renderer.setRenderTarget(blurTargets.sub);
     renderer.render(scene, camera); // with its background
     renderer.setRenderTarget(blurTargets.sum);
@@ -2050,7 +2104,7 @@ function renderSpin(angle) {
       renderer.autoClear = true;
     }
   }
-  gizmo.spinBy((angle - sweep) % (2 * Math.PI)); // the rest of the turn this frame covers (whole turns change nothing)
+  for (const [b, a] of start) turnCell(b, a + b.spin.delta); // where each is at the end of the frame
   renderer.setRenderTarget(null);
   Object.assign(m, { blending: THREE.NoBlending, map: blurTargets.sum.texture });
   m.needsUpdate = true;
