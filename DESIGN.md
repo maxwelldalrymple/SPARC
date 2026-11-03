@@ -617,5 +617,5 @@ compiled routines (~6.8 ms) and the image's input weights.
 | 25 | 96.9 | 88.8 | 94.1 | 94.2 | 41.5 | 83.11 | 15.0 s | 0.0112 ms |
 | 20 | 97.0 | 88.2 (clearly worse) | 93.9 | 94.4 | 41.9 | 83.10 | 14.3 s | 0.0089 ms |
 A third fewer ticks buys only 1.14x (expected ~1.3x from the profile): the per-step costs that don't scale with ticks
-(the image's input weights, physics, rewiring, Adam) are a larger share than the profile suggested. Nothing adopted;
-awaiting the owner. Reports: *benchmark_ticks-*, *ticks-timing*.
+(the image's input weights, physics, rewiring, Adam) are a larger share than the profile suggested. Owner
+(2026-11-03): "Keep 30 ms" - SPARC-dev-9 stays at 30 ms per image. Reports: *benchmark_ticks-*, *ticks-timing*.
