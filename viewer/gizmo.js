@@ -12,9 +12,10 @@ const AXES = [
   { dir: new THREE.Vector3(0, 0, 1), color: "#5c9dff", label: "Z" },
 ];
 const DRAG_SPEED = 0.012; // radians per px
-// spin speed: the power bar is logarithmic, from barely moving (one turn in about 50 minutes) to a blur (10 turns a
-// second); all the way left stops it
-const MIN_SPIN = 0.002, MAX_SPIN = 63; // radians per second
+// spin speed: the power bar is logarithmic, from barely moving (one turn in about 50 minutes) to 10,000 turns a second,
+// where every frame blends a whole turn and the cell reads as one solid shape (the viewer blends the in-between angles
+// of each frame, see renderSpin in main.js); all the way left stops it
+const MIN_SPIN = 0.002, MAX_SPIN = 10000 * 2 * Math.PI; // radians per second
 const BAR_STEPS = 1000;
 const DOUBLE_CLICK_MS = 260; // a click waits this long to see whether a second one makes it a double-click
 const spinOf = (v) => (v <= 0 ? 0 : MIN_SPIN * (MAX_SPIN / MIN_SPIN) ** (v / BAR_STEPS));
@@ -38,7 +39,7 @@ export class AxisGizmo {
     this.power.type = "range";
     this.power.min = "0";
     this.power.max = String(BAR_STEPS);
-    this.power.value = "520";
+    this.power.value = "400"; // about 19 turns a minute
     this.power.setAttribute("aria-label", "Spin speed");
     this.power.dataset.tip = "Spin speed, from almost still (left) to a blur (right); all the way left stops it. Double-click the axes again to stop.";
     this.speedLabel = document.createElement("span");
@@ -124,21 +125,23 @@ export class AxisGizmo {
     this.spinning = on;
     this.bar.hidden = !on;
     this.axisLabel.textContent = this.spinAxis ? `Spin about ${this.spinAxis.name}` : "Spin";
-    if (on && Number(this.power.value) === 0) this.power.value = "520";
+    if (on && Number(this.power.value) === 0) this.power.value = "400"; // about 19 turns a minute
     this.showSpeed();
   }
 
   showSpeed() {
     const rpm = (spinOf(Number(this.power.value)) / (2 * Math.PI)) * 60; // turns per minute
-    this.speedLabel.textContent = rpm >= 60 ? `${(rpm / 60).toFixed(1)} turns/s` : rpm >= 1 ? `${rpm.toFixed(1)} turns/min`
+    this.speedLabel.textContent = rpm >= 60 ? `${Number((rpm / 60).toPrecision(3)).toLocaleString()} turns/s` : rpm >= 1 ? `${rpm.toFixed(1)} turns/min`
       : rpm > 0 ? `1 turn / ${Math.round(1 / rpm)} min` : "stopped";
   }
 
-  // auto-spin: every frame, turn at the power bar's speed about the chosen axis (fixed in the scene), or about the
-  // screen's vertical when none was chosen
-  spinStep(dt) {
-    if (!this.spinning || this.drag) return;
-    const angle = spinOf(Number(this.power.value)) * dt;
+  // auto-spin: how far to turn this frame at the power bar's speed (0 while stopped or while you drag the gizmo)
+  spinAngle(dt) {
+    return this.spinning && !this.drag ? spinOf(Number(this.power.value)) * dt : 0;
+  }
+
+  // turn by `angle` about the chosen axis (fixed in the scene), or about the screen's vertical when none was chosen
+  spinBy(angle) {
     if (!this.spinAxis) return this.turn(new THREE.Vector3(0, 1, 0), angle);
     const target = this.controls.target;
     const q = new THREE.Quaternion().setFromAxisAngle(this.spinAxis.dir, angle);

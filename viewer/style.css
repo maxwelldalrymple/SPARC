@@ -420,8 +420,9 @@ button.primary:disabled { opacity: 0.6; cursor: progress; }
   display: flex; flex-direction: column; align-items: center; gap: 6px; transition: right 0.2s ease; }
 #axis-gizmo { border-radius: 50%; cursor: grab; touch-action: none; }
 #axis-gizmo:active { cursor: grabbing; }
-#spin-bar { position: fixed; z-index: 5; top: calc(var(--topbar-h) + var(--gap) * 2); left: 50%; transform: translateX(-50%);
-  width: min(62vw, 760px); display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: var(--panel);
+#spin-bar { position: fixed; z-index: 5; top: calc(var(--topbar-h) + var(--gap) * 2);
+  /* across the top of the 3D view, between the left rail and the axis gizmo (which sits beside the dashboard) */
+  left: calc(var(--rail-w) + var(--gap) * 3); right: calc(var(--dash-w) + var(--gap) * 4 + 110px); display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: var(--panel);
   border: 1px solid var(--border); border-radius: 10px; font-size: 12px; color: var(--muted); }
 #spin-bar[hidden] { display: none; }
 #spin-bar input { flex: 1; accent-color: var(--accent); }
@@ -432,3 +433,4 @@ body.no-dashboard #axis-gizmo-wrap, body.no-focus #axis-gizmo-wrap { right: var(
 input.swatch { width: 22px; height: 22px; padding: 0; border: 1px solid var(--border); border-radius: 5px; background: none; cursor: pointer; flex: none; }
 #nc-entries .chip { cursor: pointer; gap: 5px; padding-left: 3px; }
 #nc-entries .chip input.swatch { width: 16px; height: 16px; border-radius: 50%; }
+body.no-dashboard #spin-bar, body.no-focus #spin-bar { right: calc(var(--gap) * 2 + 110px); }

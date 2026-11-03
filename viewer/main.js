@@ -1970,11 +1970,63 @@ function loop() {
     advance(dt);
   }
   stepGlide(dt);
-  gizmo.spinStep(dt);
   controls.update();
   fadeGhosts();
-  renderer.render(scene, camera);
+  const spin = gizmo.spinAngle(dt);
+  if (spin > BLUR_STEP) renderSpin(spin);
+  else {
+    if (spin) gizmo.spinBy(spin);
+    renderer.render(scene, camera);
+  }
   gizmo.update();
+}
+
+// A fast spin, drawn so it reads: each frame holds every in-between angle of the turn it covers (no jumping, which
+// strobes and looks like it turns the wrong way or about another axis). Each pixel keeps its brightest value over
+// those angles, so what the cell sweeps through stays fully visible; from one turn a frame up (60+ turns a second)
+// every frame holds a whole turn and the cell reads as one solid shape of revolution.
+const BLUR_STEP = 0.03; // radians between blended angles (finer looks smoother, costs more)
+const BLUR_MAX = 48; // blended angles per frame at most
+const BLUR_SCALE = 0.5; // the blended frames are drawn at half resolution (the blur hides it; 4x less to draw)
+let blurTargets = null;
+const blurCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const blurQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2),
+  new THREE.MeshBasicMaterial({ depthTest: false, depthWrite: false, toneMapped: false }));
+const blurScene = new THREE.Scene().add(blurQuad);
+const KEEP_BRIGHTEST = { blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation,
+  blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor };
+function renderSpin(angle) {
+  const size = renderer.getDrawingBufferSize(new THREE.Vector2()).multiplyScalar(BLUR_SCALE).floor();
+  if (!blurTargets || blurTargets.sub.width !== size.x || blurTargets.sub.height !== size.y) {
+    blurTargets?.sub.dispose();
+    blurTargets?.sum.dispose();
+    blurTargets = {
+      sub: new THREE.WebGLRenderTarget(size.x, size.y, { samples: 2 }),
+      sum: new THREE.WebGLRenderTarget(size.x, size.y),
+    };
+  }
+  const sweep = Math.min(angle, 2 * Math.PI);
+  const k = Math.min(BLUR_MAX, Math.max(2, Math.ceil(sweep / BLUR_STEP)));
+  const m = blurQuad.material;
+  Object.assign(m, KEEP_BRIGHTEST, { map: blurTargets.sub.texture });
+  m.needsUpdate = true;
+  for (let i = 0; i < k; i++) {
+    gizmo.spinBy(sweep / k);
+    renderer.setRenderTarget(blurTargets.sub);
+    renderer.render(scene, camera); // with its background
+    renderer.setRenderTarget(blurTargets.sum);
+    if (i === 0) renderer.render(scene, camera); // the first angle starts the frame
+    else {
+      renderer.autoClear = false;
+      renderer.render(blurScene, blurCamera);
+      renderer.autoClear = true;
+    }
+  }
+  gizmo.spinBy((angle - sweep) % (2 * Math.PI)); // the rest of the turn this frame covers (whole turns change nothing)
+  renderer.setRenderTarget(null);
+  Object.assign(m, { blending: THREE.NoBlending, map: blurTargets.sum.texture });
+  m.needsUpdate = true;
+  renderer.render(blurScene, blurCamera);
 }
 
 // load a run into a box (replacing what it showed)
