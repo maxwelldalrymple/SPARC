@@ -16,6 +16,7 @@ const DRAG_SPEED = 0.012; // radians per px
 // second); all the way left stops it
 const MIN_SPIN = 0.002, MAX_SPIN = 63; // radians per second
 const BAR_STEPS = 1000;
+const DOUBLE_CLICK_MS = 260; // a click waits this long to see whether a second one makes it a double-click
 const spinOf = (v) => (v <= 0 ? 0 : MIN_SPIN * (MAX_SPIN / MIN_SPIN) ** (v / BAR_STEPS));
 
 export class AxisGizmo {
@@ -57,7 +58,10 @@ export class AxisGizmo {
     // screen's vertical. Double-clicking again (or Stop) stops it
     this.spinAxis = null;
     this.canvas.addEventListener("dblclick", (ev) => {
-      const ball = this.ballAt(ev);
+      clearTimeout(this.clickTimer); // a double-click: the view doesn't swing first
+      this.clickTimer = null;
+      const ball = this.clickBall ?? this.ballAt(ev); // the ball under the FIRST click, before anything moved
+      this.clickBall = null;
       if (this.spinning && !ball) return this.setSpin(false);
       this.spinAxis = ball ? { dir: ball.dir.clone(), name: (ball.positive ? "" : "−") + AXES.find((a) => Math.abs(a.dir.dot(ball.dir)) > 0.5).label } : null;
       this.setSpin(true);
@@ -81,10 +85,19 @@ export class AxisGizmo {
         this.hover = this.ballAt(ev);
       }
     });
+    // a click swings the view, but only once it's clear it isn't the first half of a double-click (which spins
+    // instead); remember which ball it was on, so the double-click uses that one even if the view moved
     this.canvas.addEventListener("pointerup", (ev) => {
       const ball = !this.dragged && this.ballAt(ev);
       this.drag = null;
-      if (ball) this.lookAlong(ball.dir.clone());
+      if (!ball) return;
+      if (this.clickTimer && this.clickBall) return; // second click of a double-click: dblclick handles it
+      this.clickBall = ball;
+      this.clickTimer = setTimeout(() => {
+        this.clickTimer = null;
+        this.clickBall = null;
+        this.lookAlong(ball.dir.clone());
+      }, DOUBLE_CLICK_MS);
     });
     this.canvas.addEventListener("pointerleave", () => { this.hover = null; });
   }
