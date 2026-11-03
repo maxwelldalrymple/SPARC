@@ -133,6 +133,8 @@ DESCRIPTIONS = {
     "gru-rows": "recurrent net (GRU, 96 units) reading the image one row at a time, top to bottom",
     "svm-linear": "linear support vector machine (one hinge-loss layer 784 -> classes)",
     "knn": "5 nearest neighbours by pixel distance (no learning: remembers every training image)",
+    "forest": "random forest: 100 decision trees, each from a random sample of images (scikit-learn)",
+    "boosted": "gradient-boosted trees: 100 rounds, each tree fixing the last ones' mistakes (scikit-learn; deterministic, so one fit serves every seed)",
 }
 LEARNING = ["l4-cos", "l4-long", "l4-slope5", "l4-scale15", "l4-act0"]  # how SPARC-dev-4 learns: one change each
 SPEED = ["s6-b128", "s6-w30", "s6-fast"]  # SPARC-dev-6 made faster: one change each, then both together
@@ -153,10 +155,10 @@ TIERS = {
     "Speed 7": ["sparc-7", *SPEED7],
     "References": ["logistic", "mlp-128", "cnn"],
     "Wide comparison": ["sparc-8", "sparc-7", "sparc-6", "snn-w2", "s8-static", "logistic", "svm-linear", "knn",
-                        "mlp-w2", "mlp-128", "cnn", "cnn-dw", "gru-rows"],
+                        "forest", "boosted", "mlp-w2", "mlp-128", "cnn", "cnn-dw", "gru-rows"],
 }
 TIER_OF = {m: tier for tier, ms in reversed(TIERS.items()) for m in ms}  # a model listed twice keeps its first tier
-BASELINES = ("logistic", "mlp-layout", "mlp-128", "cnn", "mlp-w3", "mlp-w2", "cnn-dw", "gru-rows", "svm-linear", "knn")
+BASELINES = ("logistic", "mlp-layout", "mlp-128", "cnn", "mlp-w3", "mlp-w2", "cnn-dw", "gru-rows", "svm-linear", "knn", "forest", "boosted")
 SPARC_MODELS = ("snn-standard", "sparc", "sparc-no-move", "sparc-no-rewire", "sparc-static",
                 "sparc-guided", "sparc-learned", "sparc-settle", "sparc-2",
                 "sparc-3", "sparc-3-long", "s2-gain", "s2-voltage", "s2-fast", "s2-window", "s2-nodale", "s2-dense", "s2-reach",
@@ -285,6 +287,8 @@ def train_baseline(name, seed, epochs, batch, images, labels, norm="centre", lr_
     """Train one baseline exactly like sparc.run --dataset feeds SPARC; held-out accuracy after each epoch."""
     if name == "knn":
         return nearest_neighbours(images, labels, norm)
+    if name in ("forest", "boosted"):
+        return trees(name, seed, images, labels, norm)
     torch.manual_seed(seed)
     loss_fn = nn.functional.multi_margin_loss if name == "svm-linear" else nn.functional.cross_entropy
     model = baseline(name, int(labels.max()) + 1)
@@ -325,6 +329,50 @@ def train_baseline(name, seed, epochs, batch, images, labels, norm="centre", lr_
         "ops": ops, "ms_per_image": round(train_seconds / seen * 1000, 4), "seconds": round(train_seconds, 1),
         "predict_ms_per_image": round(predict / len(x_val) * 1000, 4),
     }
+
+
+_BOOSTED = {}  # gradient boosting here uses every image and every pixel, so the seed changes nothing: one fit per data set
+
+
+def trees(name, seed, images, labels, norm="centre"):
+    """Decision-tree ensembles from scikit-learn, on the same split and inputs as every model. Learned values = tree
+    nodes (each a feature and a threshold, or a leaf's answer); work per image = the comparisons down every tree."""
+    from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
+    if name == "boosted" and (len(images), int(labels.sum()), norm) in _BOOSTED:
+        return dict(_BOOSTED[(len(images), int(labels.sum()), norm)])
+    pool = len(images) - HOLDOUT
+    x = pixels(images, pool, norm)
+    y = labels.astype(np.int64)
+    if name == "forest":
+        model = RandomForestClassifier(n_estimators=100, n_jobs=-1, random_state=seed)
+    else:
+        model = HistGradientBoostingClassifier(max_iter=100, early_stopping=False, random_state=seed)
+    start = time.perf_counter()
+    model.fit(x[:pool], y[:pool])
+    seconds = time.perf_counter() - start
+    start = time.perf_counter()
+    probs = model.predict_proba(x[pool:])
+    predict = time.perf_counter() - start
+    y_val = y[pool:]
+    accuracy = round(float((model.classes_[probs.argmax(1)] == y_val).mean()), 5)
+    full = np.full((len(y_val), int(labels.max()) + 1), 1e-7)
+    full[:, model.classes_] += probs
+    loss = round(float(-np.log(full[np.arange(len(y_val)), y_val] / full.sum(1)).mean()), 5)
+    if name == "forest":
+        nodes = sum(t.tree_.node_count for t in model.estimators_)
+        depth = sum(t.tree_.max_depth for t in model.estimators_)
+    else:
+        grown = [t for stage in model._predictors for t in stage]
+        nodes = sum(len(t.nodes) for t in grown)
+        depth = sum(int(t.nodes["depth"].max()) for t in grown)
+    result = {
+        "accuracy": accuracy, "per_epoch": [accuracy], "loss": loss, "params": int(nodes), "ops": int(depth),
+        "ms_per_image": round(seconds / pool * 1000, 4), "seconds": round(seconds, 1),
+        "predict_ms_per_image": round(predict / len(y_val) * 1000, 4),
+    }
+    if name == "boosted":
+        _BOOSTED[(len(images), int(labels.sum()), norm)] = dict(result)
+    return result
 
 
 def nearest_neighbours(images, labels, norm="centre", k=5):

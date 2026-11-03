@@ -82,10 +82,9 @@ def _read_raw(name: str) -> tuple[np.ndarray, np.ndarray]:
             images = np.concatenate([f[f"{p}_images"] for p in parts])
             labels = np.concatenate([f[f"{p}_labels"] for p in parts]).reshape(-1)
         return (_gray(images) if images.ndim == 4 else images), labels
-    if name == "svhn":  # MATLAB file: X (32, 32, 3, n), y (n, 1) with 10 meaning the digit 0
-        from scipy.io import loadmat
-        m = loadmat(d / "train_32x32.mat")
-        return _shrink(_gray(m["X"].transpose(3, 0, 1, 2))), m["y"].reshape(-1) % 10
+    if name == "svhn":  # converted once from the Hugging Face mirror (ufldl-stanford/svhn), like CIFAR-10
+        with np.load(d / "svhn_gray28_train.npz") as f:
+            return f["images"], f["labels"]
     if name == "emnist":  # inside NIST's gzip.zip; stored transposed, letters numbered from 1
         import zipfile
         z = zipfile.ZipFile(d / "gzip.zip")
@@ -102,14 +101,6 @@ def _read_raw(name: str) -> tuple[np.ndarray, np.ndarray]:
 def _gray(images: np.ndarray) -> np.ndarray:
     """Colour (n, h, w, 3) to brightness (n, h, w), the usual luma weights."""
     return (images[..., :3].astype(np.float32) @ np.array([0.299, 0.587, 0.114], np.float32)).round().astype(np.uint8)
-
-
-def _shrink(images: np.ndarray) -> np.ndarray:
-    """(n, h, w) to (n, 28, 28), smoothly (antialiased)."""
-    import torch
-    x = torch.from_numpy(images.astype(np.float32))[:, None]
-    x = torch.nn.functional.interpolate(x, size=(SIDE, SIDE), mode="bilinear", antialias=True, align_corners=False)
-    return x[:, 0].round().clamp(0, 255).numpy().astype(np.uint8)
 
 
 def load_dataset(name: str = "mnist") -> tuple[np.ndarray, np.ndarray]:
