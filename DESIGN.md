@@ -461,3 +461,19 @@ Flags: `--rewire guided --move learned --settle --conduction-speed 300 --readout
 --bounds 550,1000,1000 --slope 5 --gain 0.4 --batch 128 --ticks 30`; benchmark model `sparc-7`.
 5-seed result (3 epochs): 95.4 / 86.9 / 91.7 / 88.1 / 36.6, average 79.7 (SPARC-6 79.5), training 2.6x faster (21 s vs 55 s).
 Every per-data-set difference from SPARC-6 is inside the seed spread. SPARC-6 is kept (git tag sparc-6) to restore or compare.
+
+### Edge neurons (2026-11-03, SPARC-6 base, 3 epochs, 5 seeds, 4 runs at a time)
+Report: benchmarks/2026-11-03_0416_benchmark-suite_sparc-6-edges_run01.
+
+| Model | MNIST | Fashion | KMNIST | Organs | CIFAR | Average |
+|---|---|---|---|---|---|---|
+| SPARC-6 | 95.7 | 86.1 | 91.9 | 88.7 | 35.1 | 79.5 |
+| personal space 150 (`--repulsion-range 150`) | 95.5 | 86.3 | 91.9 | 88.4 | 35.9 | 79.6 |
+| personal space 90 | 95.8 | 86.4 | 91.9 | 88.8 | 35.2 | 79.6 |
+| half the connection pull kept (`--pull-share 0.5`) | 95.5 | 86.2 | 92.1 | 88.3 | 35.8 | 79.6 |
+| connections within layers (`--lateral 0.2`) | 95.5 | 86.4 | 91.1 | 88.0 | 34.4 | 79.1 |
+| within-layer + pull | 95.5 | 86.2 | 91.1 | 87.7 | 34.2 | 78.9 |
+
+- None helps beyond the seed spread: the outward drift of edge neurons is not what holds accuracy back (the owner's
+  ~2-point estimate did not hold). Within-layer connections cost a little (KMNIST -0.8, CIFAR -0.7). Nothing adopted;
+  the options stay, off by default. 4-at-a-time runs gave identical accuracy to one at a time (MNIST seeds 1-4).
