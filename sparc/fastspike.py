@@ -101,44 +101,80 @@ def _forward(drive, ptr, o_dst, o_delay, o_eff, max_delay, threshold, is_out, n_
 
 @numba.njit(parallel=True, fastmath=False, cache=True)
 def _backward(g_out, g_rates, spikes, resting, xs, ptr, o_dst, o_delay, o_eff, o_edge, max_delay, is_out,
-              voltage_readout, mem_decay, syn_decay, gap, slope, voltage_scale):
+               voltage_readout, mem_decay, syn_decay, gap, slope, voltage_scale, chunks):
+    # the images are split into `chunks` runs of neighbouring images, one per thread, and every step works through a
+    # chunk's images side by side: each connection is looked up once per tick for all of them, not once per image
     B, T, N = spikes.shape
     E = o_dst.shape[0]
-    g_drive = np.zeros((B, N), dtype=spikes.dtype)
-    g_eff_b = np.zeros((B, E), dtype=spikes.dtype)  # per image, summed after (no races between threads)
-    g_thr_b = np.zeros((B, N), dtype=spikes.dtype)
-    for b in numba.prange(B):
-        ga = np.zeros((T + max_delay + 1, N), dtype=spikes.dtype)  # adjoint of a at every tick, zero past the end
-        gv = np.zeros(N, dtype=spikes.dtype)  # adjoint of v after tick t (from tick t + 1)
+    dt = spikes.dtype
+    g_drive = np.zeros((B, N), dtype=dt)
+    g_eff_c = np.zeros((chunks, E), dtype=dt)
+    g_thr_c = np.zeros((chunks, N), dtype=dt)
+    size = (B + chunks - 1) // chunks
+    for c in numba.prange(chunks):
+        b0 = c * size
+        b1 = min(B, b0 + size)
+        w = b1 - b0
+        if w <= 0:
+            continue
+        ga = np.zeros((T + max_delay + 1, N, w), dtype=dt)  # adjoint of a at every tick, zero past the end
+        gv = np.zeros((N, w), dtype=dt)  # adjoint of v after tick t (from tick t + 1)
+        gs = np.zeros(w, dtype=dt)
+        sp = np.zeros(w, dtype=dt)
+        geff = np.zeros((E, w), dtype=dt)
+        gthr = np.zeros((N, w), dtype=dt)
         for t in range(T - 1, -1, -1):
             for n in range(N):
-                if resting[b, t, n]:  # held: no spike, no surrogate, nothing flows back through v or the connections
-                    ga[t, n] = syn_decay * ga[t + 1, n]
-                    gv[n] = 0.0
-                    continue
-                fired = spikes[b, t, n] > 0
+                k_out = is_out[n]
+                for j in range(w):
+                    gs[j] = g_rates[b0 + j, n] / T
+                    if not voltage_readout and k_out >= 0:
+                        gs[j] += g_out[b0 + j, k_out]
+                for j in range(w):
+                    sp[j] = spikes[b0 + j, t, n]
+                any_fired = False
+                for j in range(w):
+                    if sp[j] > 0:
+                        any_fired = True
+                        break
                 # adjoint of this tick's spike, gathered from the targets it reaches d ticks later (already done)
-                gs = g_rates[b, n] / T
-                if not voltage_readout and is_out[n] >= 0:
-                    gs += g_out[b, is_out[n]]
                 for k in range(ptr[n], ptr[n + 1]):
-                    g = ga[t + o_delay[k], o_dst[k]]
-                    gs += g * o_eff[k]
-                    if fired:
-                        g_eff_b[b, o_edge[k]] += g
-                x = xs[b, t, n]
-                q = 1.0 + slope * abs(x)
-                sg = 1.0 / (q * q)
-                gu = 0.0 if fired else gv[n]
-                if voltage_readout and is_out[n] >= 0:
-                    gu += g_out[b, is_out[n]] * voltage_scale / T / gap
-                gx = gs * sg
-                gu += gx / gap
-                g_thr_b[b, n] -= gx / gap
-                g_drive[b, n] += gu
-                ga[t, n] = gu + syn_decay * ga[t + 1, n]
-                gv[n] = mem_decay * gu
-    return g_drive, g_eff_b.sum(axis=0), g_thr_b.sum(axis=0)
+                    e = o_eff[k]
+                    row = t + o_delay[k]
+                    d = o_dst[k]
+                    for j in range(w):
+                        gs[j] += ga[row, d, j] * e
+                    if any_fired:  # strength gradients only where a spike travelled
+                        q = o_edge[k]
+                        for j in range(w):
+                            geff[q, j] += ga[row, d, j] * sp[j]
+                for j in range(w):
+                    rest = resting[b0 + j, t, n]
+                    fired = spikes[b0 + j, t, n] > 0
+                    x = xs[b0 + j, t, n]
+                    qq = 1.0 + slope * abs(x)
+                    sg = 0.0 if rest else 1.0 / (qq * qq)
+                    gu = 0.0 if fired else gv[n, j]
+                    if voltage_readout and k_out >= 0:
+                        gu += g_out[b0 + j, k_out] * voltage_scale / T / gap
+                    gx = gs[j] * sg
+                    gu += gx / gap
+                    gthr[n, j] -= gx / gap
+                    gvn = 0.0 if rest else gu
+                    g_drive[b0 + j, n] += gvn
+                    ga[t, n, j] = gvn + syn_decay * ga[t + 1, n, j]
+                    gv[n, j] = mem_decay * gvn
+        for q in range(E):
+            acc = 0.0
+            for j in range(w):
+                acc += geff[q, j]
+            g_eff_c[c, q] = acc
+        for n in range(N):
+            acc = 0.0
+            for j in range(w):
+                acc += gthr[n, j]
+            g_thr_c[c, n] = acc
+    return g_drive, g_eff_c.sum(axis=0), g_thr_c.sum(axis=0)
 
 
 class FastLook(torch.autograd.Function):
@@ -172,6 +208,6 @@ class FastLook(torch.autograd.Function):
               else np.zeros((B, N), dtype=spikes.dtype))
         g_drive, g_eff, g_thr = _backward(go, gr, spikes, resting, xs, ptr, o_dst, o_delay, o_eff, o_edge, max_delay,
                                           is_out, voltage_readout, R.MEM_DECAY, R.SYN_DECAY, R.GAP, slope,
-                                          R.VOLTAGE_SCALE)
+                                          R.VOLTAGE_SCALE, numba.get_num_threads())
         return (torch.from_numpy(g_drive), torch.from_numpy(g_eff), torch.from_numpy(g_thr),
                 None, None, None, None, None, None, None, None)
