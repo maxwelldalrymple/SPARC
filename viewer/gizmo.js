@@ -12,7 +12,11 @@ const AXES = [
   { dir: new THREE.Vector3(0, 0, 1), color: "#5c9dff", label: "Z" },
 ];
 const DRAG_SPEED = 0.012; // radians per px
-const MAX_SPIN = 2.5; // radians per second at the power bar's top
+// spin speed: the power bar is logarithmic, from barely moving (one turn in about 50 minutes) to a blur (10 turns a
+// second); all the way left stops it
+const MIN_SPIN = 0.002, MAX_SPIN = 63; // radians per second
+const BAR_STEPS = 1000;
+const spinOf = (v) => (v <= 0 ? 0 : MIN_SPIN * (MAX_SPIN / MIN_SPIN) ** (v / BAR_STEPS));
 
 export class AxisGizmo {
   // camera, controls (OrbitControls), lookAlong(direction): glide the camera to view from that direction
@@ -25,18 +29,28 @@ export class AxisGizmo {
     this.canvas.dataset.tip = "Click X, Y or Z to look straight along that axis (the plain balls: from the other side). Drag to turn the view. Double-click to spin it on its own.";
     this.wrap = document.createElement("div");
     this.wrap.id = "axis-gizmo-wrap";
+    // the power bar: long, across the top of the view, so the speed can be set finely from crawl to blur
+    this.bar = document.createElement("div");
+    this.bar.id = "spin-bar";
+    this.bar.hidden = true;
     this.power = document.createElement("input");
     this.power.type = "range";
     this.power.min = "0";
-    this.power.max = "100";
-    this.power.value = "30";
-    this.power.id = "spin-power";
-    this.power.hidden = true;
+    this.power.max = String(BAR_STEPS);
+    this.power.value = "520";
     this.power.setAttribute("aria-label", "Spin speed");
-    this.power.dataset.tip = "Spin speed: drag right to spin faster, all the way left to stop. Double-click the axes again to stop.";
-    this.power.addEventListener("input", () => { if (Number(this.power.value) === 0) this.setSpin(false); });
-    this.wrap.append(this.canvas, this.power);
-    document.body.appendChild(this.wrap);
+    this.power.dataset.tip = "Spin speed, from almost still (left) to a blur (right); all the way left stops it. Double-click the axes again to stop.";
+    this.speedLabel = document.createElement("span");
+    this.power.addEventListener("input", () => {
+      if (Number(this.power.value) === 0) this.setSpin(false);
+      this.showSpeed();
+    });
+    const stop = document.createElement("button");
+    stop.textContent = "Stop";
+    stop.addEventListener("click", () => this.setSpin(false));
+    this.bar.append("Spin", this.power, this.speedLabel, stop);
+    this.wrap.append(this.canvas);
+    document.body.append(this.wrap, this.bar);
     this.spinning = false;
     this.canvas.addEventListener("dblclick", () => this.setSpin(!this.spinning));
     this.balls = [];
@@ -86,14 +100,21 @@ export class AxisGizmo {
 
   setSpin(on) {
     this.spinning = on;
-    this.power.hidden = !on;
-    if (on && Number(this.power.value) === 0) this.power.value = "30";
+    this.bar.hidden = !on;
+    if (on && Number(this.power.value) === 0) this.power.value = "520";
+    this.showSpeed();
+  }
+
+  showSpeed() {
+    const rpm = (spinOf(Number(this.power.value)) / (2 * Math.PI)) * 60; // turns per minute
+    this.speedLabel.textContent = rpm >= 60 ? `${(rpm / 60).toFixed(1)} turns/s` : rpm >= 1 ? `${rpm.toFixed(1)} turns/min`
+      : rpm > 0 ? `1 turn / ${Math.round(1 / rpm)} min` : "stopped";
   }
 
   // auto-spin: every frame, turn about the screen's vertical at the power bar's speed
   spinStep(dt) {
     if (!this.spinning || this.drag) return;
-    this.turn(new THREE.Vector3(0, 1, 0), (Number(this.power.value) / 100) * MAX_SPIN * dt);
+    this.turn(new THREE.Vector3(0, 1, 0), spinOf(Number(this.power.value)) * dt);
   }
 
   ballAt(ev) {
