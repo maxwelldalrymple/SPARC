@@ -121,6 +121,7 @@ def build_network(
     input_size: int = MNIST_PIXELS,
     outputs: int = 0,
     density: float | None = None,
+    lateral: float | None = None,
 ) -> Network:
     """Lay out every layer as a grid and connect each layer to the next one.
 
@@ -175,6 +176,16 @@ def build_network(
             grid_a, grid_b = grid_a[keep], grid_b[keep]
         src.append(grid_a.flatten())
         dst.append(grid_b.flatten())
+    # lateral: connections within each layer too (as in cortex), about `lateral` of the pairs, nearest likeliest;
+    # their pull holds a layer together, so its edge nodes aren't pushed outward by the rest of it
+    for li in range(len(layers)) if lateral else []:
+        if layers[li].kind == "output":
+            continue
+        a = torch.arange(layers[li].size) + layer_starts[li]
+        keep = lateral_by_distance(all_positions[a], lateral, gen)
+        grid_a, grid_b = torch.meshgrid(a, a, indexing="ij")
+        src.append(grid_a[keep])
+        dst.append(grid_b[keep])
 
     edge_src = torch.cat(src) if src else torch.empty(0, dtype=torch.int64)
     edge_dst = torch.cat(dst) if dst else torch.empty(0, dtype=torch.int64)
@@ -201,6 +212,16 @@ def build_network(
         node_ids=node_ids,
         bias_scale=node_bound.float(),
     )
+
+
+def lateral_by_distance(p: torch.Tensor, density: float, gen) -> torch.Tensor:
+    """(n, n) bool: connections between the nodes of one layer, nearer pairs likelier (as in sparse_by_distance),
+    about `density` of all pairs, never a node to itself."""
+    d = torch.cdist(p, p)
+    off = ~torch.eye(len(p), dtype=torch.bool)
+    w = torch.exp(-d / (0.5 * d[off].median().clamp_min(1e-6))) * off
+    prob = (density * w / w[off].mean()).clamp(max=1.0)
+    return torch.rand(prob.shape, generator=gen) < prob
 
 
 def sparse_by_distance(pa: torch.Tensor, pb: torch.Tensor, density: float, gen) -> torch.Tensor:

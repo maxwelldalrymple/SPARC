@@ -24,7 +24,7 @@ from . import realistic, spiking
 from .spiking import SpikingModel
 from .motion import RandomDrift
 from .network import LayerSpec, SpaceSpec, build_network, default_layers
-from .dynamics import DEFAULT_DRAG, DEFAULT_REPULSION, DEFAULT_RESTITUTION, MAX_RADIUS, DynamicsMotion
+from .dynamics import DEFAULT_DRAG, DEFAULT_REPULSION, DEFAULT_RESTITUTION, MAX_RADIUS, REPULSION_RANGE, DynamicsMotion
 from .physics import MIN_MASS, OUTPUT_MASS, ResultantMotion
 from .plasticity import GROWTH_RATE, StructuralPlasticity, activity, settle_scale
 from .recorder import RunRecorder
@@ -78,6 +78,14 @@ def main() -> None:
                         help="dynamics: bounciness e, 0 (no bounce) to 1 (perfectly elastic)")
     parser.add_argument("--drag", type=float, default=DEFAULT_DRAG, help="dynamics: velocity lost per frame")
     parser.add_argument("--no-collisions", action="store_true", help="dynamics: nodes pass through each other")
+    parser.add_argument("--lateral", type=float, default=0.0,
+                        help="also connect neurons within each layer: about this share of the pairs, nearest likeliest "
+                             "(0 = none, the default)")
+    parser.add_argument("--pull-share", type=float, default=0.0,
+                        help="learned movement: share of the connection pulls kept (0 = off, the default; they hold a "
+                             "layer together, without them its edge nodes drift outward)")
+    parser.add_argument("--repulsion-range", type=float, default=REPULSION_RANGE,
+                        help="dynamics: distance personal space reaches (shorter = no net outward push on a grid's edge)")
     parser.add_argument("--repulsion", type=float, default=DEFAULT_REPULSION,
                         help="dynamics: personal space - how hard every pair of nodes pushes apart (0 = off)")
     parser.add_argument("--density", type=float, default=0.2,
@@ -186,10 +194,11 @@ def main() -> None:
     if args.outputs is None:
         args.outputs = num_classes(args.data)
     net = build_network(layers, space, seed=args.seed, outputs=args.outputs,  # fresh random weights and biases
-                        density=args.density if args.density < 1 else None)
+                        density=args.density if args.density < 1 else None, lateral=args.lateral or None)
     if args.motion == "dynamics":
         motion = DynamicsMotion(net, unit=args.unit, restitution=args.restitution, drag=args.drag,
-                                collisions=not args.no_collisions, seed=args.seed, repulsion=args.repulsion)
+                                collisions=not args.no_collisions, seed=args.seed, repulsion=args.repulsion,
+                                repulsion_range=args.repulsion_range)
     elif args.motion == "resultant":
         motion = ResultantMotion(net, unit=args.unit, mode=args.mode)
     else:
@@ -284,7 +293,7 @@ def main() -> None:
             if push_size is None:
                 motion.pull_scale = 1.0
                 push_size = float(np.linalg.norm(motion._forces(), axis=1).mean())
-                motion.pull_scale = 0.0
+                motion.pull_scale = args.pull_share  # 0 (the default): only the error and personal space move nodes
             mean = float(np.linalg.norm(g, axis=1).mean()) or 1.0
             motion.external = -g / mean * push_size  # downhill on the loss, as strong as the old pulls on average
 
@@ -292,7 +301,7 @@ def main() -> None:
         recorder.meta["physics"] = {
             "mode": "dynamics", "unit": motion.unit, "restitution": motion.restitution, "drag": motion.drag,
             "collisions": motion.collisions, "force_scale": motion.force_scale, "max_speed": motion.max_speed,
-            "repulsion": motion.repulsion,
+            "repulsion": motion.repulsion, "repulsion_range": motion.repulsion_range,
             "max_radius": MAX_RADIUS, "mass_ref": motion.mass_ref, "min_mass": MIN_MASS, "output_mass": OUTPUT_MASS,
         }
     elif args.motion == "resultant":

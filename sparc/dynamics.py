@@ -111,13 +111,15 @@ def pull_forces(pos, src, dst, weights):
 class DynamicsMotion:
     def __init__(self, net: Network, unit: float = 1.0, restitution: float = DEFAULT_RESTITUTION,
                  drag: float = DEFAULT_DRAG, collisions: bool = True, seed: int = 0,
-                 repulsion: float = DEFAULT_REPULSION):
+                 repulsion: float = DEFAULT_REPULSION, repulsion_range: float = REPULSION_RANGE):
         self.net = net
         self.unit = unit
         self.restitution = restitution
         self.drag = drag
         self.collisions = collisions
         self.repulsion = repulsion
+        self.repulsion_range = repulsion_range  # shorter: neighbours keep their distance without the grid's edge nodes
+        #                                         being shoved outward by everything behind them
         self.max_speed = MAX_SPEED_UNITS * unit
         self.gen = torch.Generator().manual_seed(seed + 1)
         self.bounds = np.array(net.space.bounds, dtype=np.float64)
@@ -159,7 +161,7 @@ class DynamicsMotion:
         pull = pull_forces(self.pos, net.edge_src.numpy(), net.edge_dst.numpy(), net.weights.double().numpy())
         if getattr(self, "pull_scale", 1.0) != 1.0:
             pull = pull * self.pull_scale  # learned movement: the error moves the nodes, not the weight pulls
-        force = pull + repulsion_forces(self.pos, self.radius(), self.repulsion)
+        force = pull + repulsion_forces(self.pos, self.radius(), self.repulsion, self.repulsion_range)
         if getattr(self, "external", None) is not None:
             force = force + self.external  # e.g. the learning signal's push on each node
         return force

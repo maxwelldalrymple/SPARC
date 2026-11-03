@@ -80,6 +80,11 @@ DESCRIPTIONS = {
     "s6-b128": "SPARC-6 learning from 128 images per step instead of 64 (fewer, bigger steps: faster)",
     "s6-w30": "SPARC-6 looking at each image for 30 ms instead of 60 (half the simulated time: faster)",
     "s6-fast": "SPARC-6 with both: 128 images per step and 30 ms per image",
+    "s6-r150": "SPARC-6 whose personal space reaches 150 instead of 300 (half the outward shove on a layer's edge)",
+    "s6-r90": "SPARC-6 whose personal space reaches 90 instead of 300 (only the nearest neighbours push)",
+    "s6-pull": "SPARC-6 keeping half of the connections' pull while the error moves the nodes (holds each layer together)",
+    "s6-lateral": "SPARC-6 with connections within each layer too (20% of the pairs, nearest likeliest), as in cortex",
+    "s6-lat-pull": "SPARC-6 with both: connections within each layer, and half of the connections' pull kept",
     "sparc-6": "SPARC-6: SPARC-5 with weaker signals (x0.4), so the first layer no longer fires near flat out",
     "sparc-5": "SPARC-5: SPARC-4 with a softer surrogate gradient (slope 5); pair with --lr-decay cosine",
     "l4-cos": "SPARC-4 with a cooling learning rate (cosine to zero by the last step)",
@@ -116,6 +121,7 @@ DESCRIPTIONS = {
 }
 LEARNING = ["l4-cos", "l4-long", "l4-slope5", "l4-scale15", "l4-act0"]  # how SPARC-4 learns: one change each
 SPEED = ["s6-b128", "s6-w30", "s6-fast"]  # SPARC-6 made faster: one change each, then both together
+EDGES = ["s6-r150", "s6-r90", "s6-pull", "s6-lateral", "s6-lat-pull"]  # SPARC-6 without the outward shove on each layer's edge neurons
 BOTTLENECKS = ["s5-cap", "s5-dense", "s5-gain", "s5-gain5", "s5-gain4", "s5-gain3"]  # SPARC-5 plus one fix each, from the probe of its runs
 TIERS = {
     "Peers": ["mlp-layout", "snn-standard"],
@@ -127,6 +133,7 @@ TIERS = {
     "Learning": ["sparc-4", *LEARNING],
     "Bottlenecks": ["sparc-5", *BOTTLENECKS],
     "Speed": ["sparc-6", *SPEED],
+    "Edges": ["sparc-6", *EDGES],
     "References": ["logistic", "mlp-128", "cnn"],
 }
 TIER_OF = {m: tier for tier, ms in reversed(TIERS.items()) for m in ms}  # a model listed twice keeps its first tier
@@ -134,7 +141,7 @@ BASELINES = ("logistic", "mlp-layout", "mlp-128", "cnn", "mlp-w3", "mlp-w2")
 SPARC_MODELS = ("snn-standard", "sparc", "sparc-no-move", "sparc-no-rewire", "sparc-static",
                 "sparc-guided", "sparc-learned", "sparc-settle", "sparc-2",
                 "sparc-3", "sparc-3-long", "s2-gain", "s2-voltage", "s2-fast", "s2-window", "s2-nodale", "s2-dense", "s2-reach",
-                "sparc-3-w3", "sparc-3-w2", "snn-w3", "snn-w2", "sparc-4", "sparc-5", "sparc-6", *LEARNING, *BOTTLENECKS, *SPEED)
+                "sparc-3-w3", "sparc-3-w2", "snn-w3", "snn-w2", "sparc-4", "sparc-5", "sparc-6", *LEARNING, *BOTTLENECKS, *SPEED, *EDGES)
 # how each spiking model is run (sparc.run --dataset plus these)
 # the standard spiking net: textbook neurons, every connection, no space or physics
 SNN = ["--neuron", "spiking", "--density", "1", "--falloff", "0", "--motion", "random", "--speed", "0",
@@ -163,7 +170,12 @@ SPARC_FLAGS = {
            "--layers", WIDE["w2"][0], "--bounds", WIDE["w2"][1], *extra] for k, extra in {"l4-cos": ["--lr-decay", "cosine"], "l4-long": ["--lr-decay", "cosine", "--epochs", "9"], "l4-slope5": ["--slope", "5"], "sparc-5": ["--slope", "5"], "sparc-6": ["--slope", "5", "--gain", "0.4"],
         "s6-b128": ["--slope", "5", "--gain", "0.4", "--batch", "128"],
         "s6-w30": ["--slope", "5", "--gain", "0.4", "--ticks", "30"],
-        "s6-fast": ["--slope", "5", "--gain", "0.4", "--batch", "128", "--ticks", "30"], "l4-scale15": ["--readout-scale", "15"], "l4-act0": ["--activity", "0"],
+        "s6-fast": ["--slope", "5", "--gain", "0.4", "--batch", "128", "--ticks", "30"],
+        "s6-r150": ["--slope", "5", "--gain", "0.4", "--repulsion-range", "150"],
+        "s6-r90": ["--slope", "5", "--gain", "0.4", "--repulsion-range", "90"],
+        "s6-pull": ["--slope", "5", "--gain", "0.4", "--pull-share", "0.5"],
+        "s6-lateral": ["--slope", "5", "--gain", "0.4", "--lateral", "0.2"],
+        "s6-lat-pull": ["--slope", "5", "--gain", "0.4", "--lateral", "0.2", "--pull-share", "0.5"], "l4-scale15": ["--readout-scale", "15"], "l4-act0": ["--activity", "0"],
         "s5-cap": ["--slope", "5", "--max-rate", "100"], "s5-dense": ["--slope", "5", "--density", "0.5"],
         "s5-gain": ["--slope", "5", "--gain", "0.6"], "s5-gain5": ["--slope", "5", "--gain", "0.5"],
         "s5-gain4": ["--slope", "5", "--gain", "0.4"], "s5-gain3": ["--slope", "5", "--gain", "0.3"]}.items()},
