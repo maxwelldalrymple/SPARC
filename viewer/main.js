@@ -392,19 +392,26 @@ function buildRun() {
   edgeLines.frustumCulled = false;
   group.add(edgeLines);
 
+  // the outline: the box's edges except the image face's four, which are their own loop (red when selected), so
+  // the two colours never draw over each other
+  const edges = new THREE.EdgesGeometry(new THREE.BoxGeometry(bx, by, bz)).getAttribute("position").array;
+  const kept = [];
+  for (let i = 0; i < edges.length; i += 6) {
+    if (edges[i] < 0 && edges[i + 3] < 0) continue; // both ends on the low-x face: the image face draws it
+    kept.push(...edges.slice(i, i + 6));
+  }
   boundsBox = new THREE.LineSegments(
-    new THREE.EdgesGeometry(new THREE.BoxGeometry(bx, by, bz)),
+    new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(kept, 3)),
     new THREE.LineBasicMaterial({ color: P.box }),
   );
   boundsBox.position.set(bx / 2, by / 2, bz / 2);
-  // the face the image is on (x = low end), outlined red while the box is selected; a child of the outline, so
-  // it follows the box's size and window
+  // the face the image is on (x = low end): in the box's colour, red while the box is selected; a child of the
+  // outline, so it follows the box's size and window
   const [hx, hy, hz] = [bx / 2, by / 2, bz / 2];
   const imageFace = new THREE.LineLoop(
-    new THREE.BufferGeometry().setFromPoints([[-hy, -hz], [hy, -hz], [hy, hz], [-hy, hz]].map(([y, z]) => new THREE.Vector3(-hx * 1.002, y, z))), // a hair outside, over the blue edges
-    new THREE.LineBasicMaterial({ color: IMAGE_FACE }),
+    new THREE.BufferGeometry().setFromPoints([[-hy, -hz], [hy, -hz], [hy, hz], [-hy, hz]].map(([y, z]) => new THREE.Vector3(-hx, y, z))),
+    new THREE.LineBasicMaterial({ color: P.box }),
   );
-  imageFace.visible = false;
   boundsBox.add(imageFace);
   group.add(boundsBox);
   // an invisible solid box, so clicks in the scene can find which box they hit
@@ -1250,7 +1257,7 @@ function outlineBoxes() {
   for (const b of boxes) {
     const on = focused && b === selected;
     b.state.boundsBox?.material.color.copy(on ? SELECTED_EDGE : BOX_EDGE);
-    if (b.state.boundsBox?.children[0]) b.state.boundsBox.children[0].visible = on; // the image face, red
+    b.state.boundsBox?.children[0]?.material.color.set(on ? IMAGE_FACE : BOX_EDGE); // the image face, red when selected
   }
 }
 const LAYOUT_KEY = "sparc.boxes";
