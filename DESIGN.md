@@ -477,3 +477,12 @@ Report: benchmarks/2026-11-03_0416_benchmark-suite_sparc-6-edges_run01.
 - None helps beyond the seed spread: the outward drift of edge neurons is not what holds accuracy back (the owner's
   ~2-point estimate did not hold). Within-layer connections cost a little (KMNIST -0.8, CIFAR -0.7). Nothing adopted;
   the options stay, off by default. 4-at-a-time runs gave identical accuracy to one at a time (MNIST seeds 1-4).
+
+### Compiled engine (2026-11-03)
+The lifelike neurons' look at a batch (every tick forward, the learning signal back through every tick) runs as two
+numba routines (sparc/fastspike.py) instead of a dozen PyTorch operations per tick plus autograd; the personal-space
+push is compiled too. Same model: tests check identical spikes, the same answers and gradients for every learned tensor
+(tests/test_fastspike.py, test_fast_repulsion.py); `model.fast = False` runs the original loop.
+- One learning step (batch 128): 21.7 ms -> 7.4 ms. SPARC-7, 3 epochs: 21.8 s -> 11.1 s (dense same shape: 1.4 s).
+- Accuracy, 5 seeds, old engine vs compiled: MNIST 95.43 / 95.38, Fashion 86.88 / 86.57, KMNIST 91.71 / 91.80,
+  Organs 88.09 / 87.89, CIFAR 36.58 / 36.46 - all inside the seed spread (float rounding differs over a whole run).
