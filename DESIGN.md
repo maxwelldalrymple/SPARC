@@ -594,3 +594,18 @@ match engine 2 to ~5e-9. Forward kept as engine 2: the same treatment made it sl
 - 5 sets x 5 seeds: 96.8 / 88.6 / 94.1 / 94.6 / 42.1, average 83.25 (engine 2: 83.16), inside seed noise.
 - Per look (the owner's normalisation: a spiking net simulates each image 30 times, one per 1 ms tick): SPARC-dev-8
   trains at 0.0013 ms per image-look against the dense net's 0.012 per image; the report's speed table has the columns.
+
+### Bookkeeping cut (2026-11-03)
+Call-by-call profile of SPARC-dev-9 found Python bookkeeping around the compiled engine; each fix was checked against
+a reference run (held-out results and a hash of every saved position: identical) and the usage-rule path likewise:
+- physics: the set of linked pairs (2,400 Python comparisons a step) is built only when a collision needs it, as one
+  number per pair; the all-pairs list for the collision check is kept between steps
+- rewiring: each connection's age, use and lock are arrays by connection id (`ByUid`), not dictionaries walked one
+  connection at a time (rewiring 0.72 -> 0.26 ms a step)
+- spikes stay in the engine's (image, tick, neuron) layout and are turned round only when read; the engine counts
+  spikes as it goes, so firing rates and the activity rule read the counts (exactly the same whole numbers)
+- connection pulls summed with one bincount per axis in np.add.at's order (the same sums)
+- Adam as one compiled loop per parameter, every number rounded as the tensor version rounds it
+Five sets x five seeds reproduce engine 3's run seed for seed (identical accuracy and loss). SPARC-dev-9, MNIST, 9
+epochs, alone: 18.3 -> 16.4 s (dense same shape 4.6 s: 3.6x). Learning step ~10.3 -> ~9.4 ms; what's left is the two
+compiled routines (~6.8 ms) and the image's input weights.
