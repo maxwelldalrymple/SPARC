@@ -195,18 +195,26 @@ async function loadRun(name) {
   manifest.weight_counts ??= manifest.weight_frames.map(() => manifest.edges);
   ui.message.textContent = "";
   return { name, manifest, edges, positions, weights, biases, resultants, image, collisions, spiking, edgeBorn, edgeDied,
-    fit: fitBox(positions.subarray((manifest.frames - 1) * manifest.nodes * 3), manifest.bounds) };
+    fit: fitBoxes(positions.subarray((manifest.frames - 1) * manifest.nodes * 3), manifest) };
 }
 
-// the box as drawn: from the furthest nodes out on each side in the last frame (where the viewer opens) plus 20% of
-// that span as padding (10% each side), so the outline hugs the network instead of the simulation's full space
-const FIT_PADDING = 0.1; // each side: 20% in all
-function fitBox(positions, bounds) {
+// the box as drawn: from the furthest nodes shown on each side in the last frame (where the viewer opens) plus 20% of
+// that span as padding on each side, so the outline hugs the network instead of the simulation's full space.
+// Two fits: with the answer row, and without it (it is hidden by default, and would pad only the right side)
+const FIT_PADDING = 0.2;
+function fitBoxes(positions, manifest) {
+  const isAnswer = (i) => manifest.layers[manifest.node_layer[i]].kind === "output";
+  return { withAnswers: fitBox(positions, manifest.bounds, () => true), withoutAnswers: fitBox(positions, manifest.bounds, (i) => !isAnswer(i)) };
+}
+function fitBox(positions, bounds, include) {
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < positions.length; i++) {
-    const k = i % 3;
-    if (positions[i] < lo[k]) lo[k] = positions[i];
-    if (positions[i] > hi[k]) hi[k] = positions[i];
+  for (let i = 0; i < positions.length / 3; i++) {
+    if (!include(i)) continue;
+    for (let k = 0; k < 3; k++) {
+      const v = positions[i * 3 + k];
+      if (v < lo[k]) lo[k] = v;
+      if (v > hi[k]) hi[k] = v;
+    }
   }
   return [0, 1, 2].map((k) => {
     const span = Math.max(hi[k] - lo[k], bounds[k] * 0.05); // a flat layer still gets some depth
@@ -522,7 +530,8 @@ function applyWindow() {
   let whole = true;
   sliceAxis = -1;
   const stretch = stretchOf();
-  const base = run.fit.map(([lo, hi], k) => [lo * stretch[k], hi * stretch[k]]); // the whole box: nodes + 20%
+  const fit = ui.showOutputs.checked ? run.fit.withAnswers : run.fit.withoutAnswers; // only the nodes on screen
+  const base = fit.map(([lo, hi], k) => [lo * stretch[k], hi * stretch[k]]); // the whole box: nodes + 20% each side
   AXES.forEach((a, k) => {
     const full = base[k][1] - base[k][0];
     const size = (Math.min(Number(clipUi[a].size.value), 1000) / 1000) * full;
