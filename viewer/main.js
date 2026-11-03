@@ -6,6 +6,7 @@
 
 import * as THREE from "three";
 import { TrackballControls } from "three/addons/controls/TrackballControls.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { TextSprite } from "./labels.js";
 import { P } from "./palette.js";
@@ -1962,7 +1963,8 @@ for (const type of ["pointerdown", "pointermove", "pointerup", "wheel", "keydown
 }
 const lastView = new THREE.Matrix4();
 function busy() {
-  if (playing || glide || boxes.some((b) => b.spin || (b !== selected && b.state.playing))) return true;
+  // (a cell shown as its solid is still: only slower spins need redrawing)
+  if (playing || glide || boxes.some((b) => (b.spin && !b.spin.solid) || (b !== selected && b.state.playing))) return true;
   const moved = !lastView.equals(camera.matrixWorld); // e.g. the controls still gliding after a drag
   lastView.copy(camera.matrixWorld);
   return moved;
@@ -1998,15 +2000,87 @@ function loop() {
   let most = 0;
   for (const b of boxes) {
     if (!b.spin) continue;
-    b.spin.delta = glide ? 0 : spinOf(b.spin.power) * dt;
+    // fast enough to be a blur of whole turns: the cell is shown as its solid of revolution instead (built once)
+    b.spin.solid = spinOf(b.spin.power) >= SOLID_FROM;
+    b.spin.delta = glide || b.spin.solid ? 0 : spinOf(b.spin.power) * dt;
     most = Math.max(most, b.spin.delta);
   }
+  showSolids();
   if (most > BLUR_FROM) renderSpin(most); // slow spins draw plainly; from a few degrees a frame, blended
   else {
-    for (const b of boxes) if (b.spin) turnCell(b, b.spin.angle + b.spin.delta);
+    for (const b of boxes) if (b.spin && !b.spin.solid) turnCell(b, b.spin.angle + b.spin.delta);
     renderer.render(scene, camera);
   }
+  hideSolids();
   gizmo.update();
+}
+
+// ---------- the infinite-speed solid ----------
+// Spun fast enough, every neuron sweeps a full ring every frame, so the cell looks like a fixed solid: a ring (torus)
+// per neuron around the spin axis, at the neuron's height along the axis, as wide as its distance from the axis and
+// as thick as the neuron, in its colour. That solid is built once (again only if the neurons move: playback) and
+// drawn instead of the cell, so it costs nothing to show and the view can still be turned freely around it.
+const SOLID_FROM = 2 * Math.PI * 60; // radians per second: a whole turn every frame at 60 frames a second
+const SOLID_MATERIAL = new THREE.MeshStandardMaterial({ roughness: 0.45, vertexColors: true, side: THREE.DoubleSide });
+const solidHidden = [];
+function solidOf(b) {
+  const st = b.state, g = st.group;
+  const key = `${st.time}|${b.spin.axis.toArray()}|${st.shownMask?.join("")}`;
+  if (b.solid?.key === key) return b.solid.mesh;
+  if (b.solid) { g.remove(b.solid.mesh); b.solid.mesh.geometry.dispose(); b.solid.mesh.material.dispose(); }
+  // in the cell's own space: its middle, and the axis as seen from inside the (already turned) cell
+  const w = g.userData.window;
+  const mid = new THREE.Vector3(...[0, 1, 2].map((k) => (w.lo[k] + w.hi[k]) / 2));
+  const axis = b.spin.axis.clone().applyQuaternion(b.spin.base.clone().invert()).normalize();
+  const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), axis); // a torus lies around z
+  const base = st.nodesMesh.geometry.parameters.radius;
+  const colour = new THREE.Color(), parts = [];
+  for (let i = 0; i < st.current.length / 3; i++) {
+    if (st.shownMask && !st.shownMask[i]) continue;
+    const p = new THREE.Vector3(st.current[i * 3], st.current[i * 3 + 1], st.current[i * 3 + 2]).sub(mid);
+    const h = p.dot(axis);
+    const ring = Math.max(p.clone().addScaledVector(axis, -h).length(), 0.01); // distance from the axis
+    const tube = base * (st.nodeSizes?.[i] || 1);
+    const torus = new THREE.TorusGeometry(ring, tube, 10, Math.min(96, Math.max(16, Math.round(ring / 4))));
+    torus.applyQuaternion(turn).translate(mid.x + axis.x * h, mid.y + axis.y * h, mid.z + axis.z * h);
+    st.nodesMesh.getColorAt(i, colour);
+    const n = torus.getAttribute("position").count, c = new Float32Array(n * 3);
+    for (let v = 0; v < n; v++) c.set([colour.r, colour.g, colour.b], v * 3);
+    torus.setAttribute("color", new THREE.BufferAttribute(c, 3));
+    parts.push(torus);
+  }
+  const mesh = new THREE.Mesh(parts.length ? mergeGeometries(parts) : new THREE.BufferGeometry(), SOLID_MATERIAL.clone()); // its own: cutting planes are per cell
+  for (const t of parts) t.dispose();
+  b.solid = { key, mesh };
+  g.add(mesh);
+  return mesh;
+}
+// just for the render: in a solid cell everything else is hidden (and the cell held still at its pre-spin turn)
+function showSolids() {
+  for (const b of boxes) {
+    const g = b.state.group;
+    if (!g) continue;
+    if (!b.spin?.solid) {
+      if (b.solid) b.solid.mesh.visible = false;
+      continue;
+    }
+    if (b.turned !== b.spin.base) { // hold the cell at how it was turned when the spin began
+      b.spin.angle = 0;
+      b.turned = b.spin.base;
+      positionBoxes();
+    }
+    const mesh = solidOf(b);
+    for (const obj of g.children) {
+      if (obj === mesh || !obj.visible) continue;
+      obj.visible = false;
+      solidHidden.push(obj);
+    }
+    mesh.visible = true;
+  }
+}
+function hideSolids() {
+  for (const obj of solidHidden) obj.visible = true;
+  solidHidden.length = 0;
 }
 
 // ---------- spinning cells ----------
