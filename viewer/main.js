@@ -1620,10 +1620,12 @@ function stepGlide(dt) {
   if (!glide) return;
   glide.t = Math.min(1, glide.t + dt / GLIDE_SECONDS);
   const k = 1 - (1 - glide.t) ** 3; // ease out
-  if (glide.turn) { // swing around the target at the same distance (a straight line could pass through it)
-    const q = new THREE.Quaternion().slerpQuaternions(new THREE.Quaternion(), glide.turn, k);
-    camera.position.copy(glide.fromPos).sub(glide.fromTarget).applyQuaternion(q).add(glide.fromTarget);
-    camera.up.copy(glide.fromUp).applyQuaternion(q); // the whole view turns, so nothing flips on the way
+  if (glide.toView) { // swing around the target at the same distance into the new view, turning the whole
+    // camera (its up too), so it arrives level, never flipped
+    const q = new THREE.Quaternion().slerpQuaternions(glide.fromView, glide.toView, k);
+    camera.position.set(0, 0, glide.distance).applyQuaternion(q).add(glide.fromTarget);
+    camera.up.set(0, 1, 0).applyQuaternion(q);
+    camera.quaternion.copy(q);
   } else {
     camera.position.lerpVectors(glide.fromPos, glide.toPos, k);
   }
@@ -1631,12 +1633,20 @@ function stepGlide(dt) {
   if (glide.t >= 1) glide = null;
 }
 // the axis gizmo: view from straight along an axis, same distance, same point in the middle
+// the axis gizmo: view from straight along an axis, same distance, same point in the middle, always the standard way
+// up (Y up for the side views; looking down Y, Z points down the screen, up Y, it points up), however the view was
+// turned before
+const VIEW_UP = { x: new THREE.Vector3(0, 1, 0), y: new THREE.Vector3(0, 0, -1), z: new THREE.Vector3(0, 1, 0) };
 const gizmo = new AxisGizmo(camera, controls, (dir) => {
   dir.normalize();
   const target = controls.target.clone();
-  const from = camera.position.clone().sub(target).normalize();
-  glide = { fromPos: camera.position.clone(), fromTarget: target, toTarget: target.clone(), t: 0,
-    fromUp: camera.up.clone(), turn: new THREE.Quaternion().setFromUnitVectors(from, dir) };
+  const distance = camera.position.distanceTo(target);
+  const axis = Math.abs(dir.x) > 0.5 ? "x" : Math.abs(dir.y) > 0.5 ? "y" : "z";
+  const up = VIEW_UP[axis].clone().multiplyScalar(axis === "y" ? Math.sign(dir.y) : 1);
+  const toView = new THREE.Quaternion().setFromRotationMatrix(
+    new THREE.Matrix4().lookAt(dir.clone().multiplyScalar(distance), new THREE.Vector3(), up));
+  glide = { fromPos: camera.position.clone(), fromTarget: target, toTarget: target.clone(), t: 0, distance,
+    fromView: camera.quaternion.clone(), toView };
 });
 renderer.domElement.addEventListener("pointerdown", () => { glide = null; }); // grabbing the view stops the glide
 
@@ -1683,7 +1693,9 @@ function frameAll() {
   // enough back that every box fits on screen
   const fov = THREE.MathUtils.degToRad(camera.fov) / 2;
   const distance = (sphere.radius / Math.sin(Math.min(fov, Math.atan(Math.tan(fov) * camera.aspect)))) * 1.05;
+  camera.up.set(0, 1, 0); // level again, however the view was turned
   camera.position.copy(sphere.center).add(new THREE.Vector3(-1.1, 0.7, 1.3).normalize().multiplyScalar(distance));
+  camera.lookAt(sphere.center);
   controls.update();
 }
 
