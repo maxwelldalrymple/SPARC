@@ -554,3 +554,21 @@ depthwise CNN 75.6, kNN 75.2, standard SNN 68.8, logistic 66.0, linear SVM 65.3.
 matter for very large models in a large space (50M+ nodes). The strength falloff (1 / (1 + d / 200), about 40% of each
 weight getting through at the typical length) was never the intent. Test: `s8-light` = SPARC-dev-8 with no falloff and
 light-speed conduction (every delay one tick, the shortest the tick-by-tick simulation allows).
+
+### Wiring and training-length tests (2026-11-03, SPARC-dev-8 + one change each, 5 data sets x 5 seeds)
+Why the wiring barely changes (MNIST run): first -> middle layer 978 of 4,356 possible connections at the start, 975 at
+the end; middle -> answers 100 of 360 -> 117; over the run 112 grown, 79 pruned (+3%); the critical period stops growth
+about a quarter of the way in; the distance falloff let ~40% of each weight through at the typical length.
+Average over MNIST / Fashion / KMNIST / Organs A / CIFAR (dev-8 79.39): 9 epochs + cosine 81.62 (clearly better on all 5),
+light-speed distance 79.94, no falloff 79.83, 50% wiring 79.77, full wiring 79.72 (training 2x slower), no critical
+period 79.34, growth x4 79.33. Reports: *benchmark_wiring-*, *benchmark_light-*.
+Combinations (9 epochs, cosine), with the dense net of the same shape also given 9 epochs (reports *benchmark_combo-*):
+| | MNIST | Fashion | KMNIST | Organs | CIFAR | Average |
+|---|---|---|---|---|---|---|
+| dev-8, 9 epochs | 96.2 | 88.3 | 92.8 | 92.2 | 38.6 | 81.62 |
+| light + 9 epochs | 96.5 | 88.4 | 93.5 | 93.5 | 39.3 | 82.26 |
+| light + 50% wiring + 9 epochs | 96.9 | 88.6 | 94.2 | 94.3 | 41.8 | 83.16 |
+| dense 121-36, 9 epochs | 96.8 | 88.7 | 94.9 | 93.6 | 44.3 | 83.67 |
+The gap to the dense net falls from 2.4 points (3 epochs each, these sets) to 0.5; SPARC is ahead on Organs, level on
+MNIST and Fashion, behind on KMNIST (-0.7) and CIFAR (-2.5). Light speed helps more with longer training (KMNIST, Organs
+clearly better than dev-8 at 9 epochs). Awaiting the owner's choice (accuracy vs training time).
