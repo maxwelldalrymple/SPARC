@@ -505,3 +505,10 @@ Report: the newest benchmarks/*benchmark-suite_sparc-7-speed_run01.
   (1.3x). 20 ms + batch 256 + rate 0.006 = 95.5 / 86.6 / 91.3 / 87.1 / 36.1, average 79.3, 6.7 s (1.7x); every
   per-data-set difference from SPARC-7 inside its seed spread. Rate 0.0042 recovers less. The doubled batch needed the
   doubled rate.
+
+### SPARC-8 (owner, 2026-11-03: "Safe (1.3x)")
+SPARC-8 = SPARC-7 learning from 256 images per step (`--batch 256`) at learning rate 0.006 (`--lr 0.006`, twice the
+default, for the doubled batch). Flags: `--rewire guided --move learned --settle --conduction-speed 300 --readout voltage
+--layers 11x11,6x6 --bounds 550,1000,1000 --slope 5 --gain 0.4 --batch 256 --ticks 30 --lr 0.006`; benchmark model
+`sparc-8`. 5 seeds, 3 epochs: 95.3 / 86.9 / 91.5 / 87.2 / 36.6, average 79.5 (SPARC-7 79.6); trains in 8.6 s (SPARC-7
+11.3 s, dense same shape 1.4 s). SPARC-7 is kept (git tag sparc-7). Held back: 20 ms per image (1.7x with it, -0.3).
