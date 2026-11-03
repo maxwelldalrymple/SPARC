@@ -367,9 +367,9 @@ button.icon:hover { color: var(--text); border-color: var(--border); }
 .chip.off { opacity: 0.45; }
 #hn-body { display: flex; flex-direction: column; gap: 8px; }
 #hn-body label { justify-content: space-between; }
-#hn-input { flex: 1; min-width: 0; background: var(--raised); color: var(--text); border: 1px solid var(--border);
+#hn-input, #nc-input { flex: 1; min-width: 0; background: var(--raised); color: var(--text); border: 1px solid var(--border);
   border-radius: 7px; padding: 5px 8px; font: inherit; cursor: text; }
-#hn-input:focus { outline: none; border-color: var(--accent); }
+#hn-input:focus, #nc-input:focus { outline: none; border-color: var(--accent); }
 #hn-picks .chip { cursor: pointer; }
 #hn-error { color: #ff8a8a; font-size: 12px; }
 #hn-error:empty { display: none; }
