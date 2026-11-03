@@ -1608,12 +1608,11 @@ const gizmo = new AxisGizmo(camera, controls, (dir) => {
 renderer.domElement.addEventListener("pointerdown", () => { glide = null; }); // grabbing the view stops the glide
 
 // the mouse shows what a drag will do, like the axis gizmo: inside a box an open hand (drag to turn), a closed hand
-// while turning; holding Shift (pan mode) or dragging with the right button shows the pan cross; scrolling to zoom
-// shows the magnifier (+ in, - out); with no box selected the normal arrow
-let shiftHeld = false, dragging = null, zooming = null, zoomTimer = 0;
+// while turning; holding Shift (pan mode) or dragging with the right button shows the pan cross; zooming leaves
+// it as it is; with no box selected the normal arrow
+let shiftHeld = false, dragging = null;
 function showCursor() {
-  renderer.domElement.style.cursor = zooming ? zooming // scrolling: the magnifier, + or - by direction
-    : dragging === "pan" || (shiftHeld && !dragging) ? "move"
+  renderer.domElement.style.cursor = dragging === "pan" || (shiftHeld && !dragging) ? "move"
     : dragging === "turn" ? "grabbing" : focused ? "grab" : ""; // no box selected: the normal arrow
 }
 window.addEventListener("keydown", (ev) => { if (ev.key === "Shift") { shiftHeld = true; showCursor(); } });
@@ -1624,12 +1623,6 @@ renderer.domElement.addEventListener("pointerdown", (ev) => {
   showCursor();
 });
 window.addEventListener("pointerup", () => { dragging = null; showCursor(); });
-renderer.domElement.addEventListener("wheel", (ev) => {
-  zooming = ev.deltaY < 0 ? "zoom-in" : "zoom-out";
-  showCursor();
-  clearTimeout(zoomTimer);
-  zoomTimer = setTimeout(() => { zooming = null; showCursor(); }, 400); // back once the scrolling stops
-}, { passive: true });
 showCursor();
 
 // double-click a ghost: add a box there with a run in it; double-click a box: centre on it
