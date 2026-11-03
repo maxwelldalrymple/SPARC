@@ -439,3 +439,18 @@ Changes that cannot alter results, measured (A/B, alternating runs, identical he
 - 1 CPU thread instead of 4: ~5%, within noise.
 What does move the time is per-step work: batch 128 is 1.5x faster per image than 64 (256 is slower again), and the time
 is proportional to the window (60 ms per image; the standard spiking net uses 30). Both can change accuracy.
+
+### SPARC-6 speed, all five data sets (2026-11-03, 3 epochs, 5 seeds, each run timed alone)
+Report: the newest benchmarks/*benchmark-suite_sparc-6-speed_run01. Trained models: checkpoints/sparc-6-speed-*/.
+
+| Model | MNIST | Fashion | KMNIST | Organs | CIFAR | Average | Training time | Speed-up |
+|---|---|---|---|---|---|---|---|---|
+| SPARC-6 | 95.7 | 86.1 | 91.9 | 88.7 | 35.1 | 79.5 | 55 s | 1x |
+| batch 128 | 95.4 | 86.4 | 91.4 | 87.9 | 35.1 | 79.2 | 37 s | 1.5x |
+| 30 ms per image | 95.8 | 86.9 | 92.0 | 88.5 | 36.6 | **80.0** | 34 s | 1.6x |
+| both | 95.4 | 86.9 | 91.7 | 88.1 | 36.6 | 79.7 | 21 s | **2.6x** |
+| dense 121-36 | 96.3 | 87.4 | 93.5 | 89.9 | 41.7 | 81.8 | 1.4 s | |
+
+- 30 ms per image is faster and better: +0.5 on average, ahead on 4 of 5 (Organs -0.2, inside the seed spread of ±1.1).
+- Both together: 2.6x faster for +0.2 on average; MNIST -0.3, KMNIST -0.2 and Organs -0.6 are all inside their seed spreads.
+- Batch 128 alone costs a little (-0.3) and is the slower of the two single changes.
