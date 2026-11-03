@@ -1953,8 +1953,27 @@ function advance(dt) {
   updateScene();
 }
 
+// Idle when still: with nothing moving (no playback, glide, spin or camera motion) and nothing touched for a moment,
+// the viewer stops redrawing, so it leaves the computer alone. Any input wakes it at once.
+let awakeUntil = 0;
+const wake = () => { awakeUntil = performance.now() + 1500; }; // long enough for glides, damping and fades to finish
+for (const type of ["pointerdown", "pointermove", "pointerup", "wheel", "keydown", "keyup", "input", "change", "resize", "focus"]) {
+  window.addEventListener(type, wake, { capture: true, passive: true });
+}
+const lastView = new THREE.Matrix4();
+function busy() {
+  if (playing || glide || boxes.some((b) => b.spin || (b !== selected && b.state.playing))) return true;
+  const moved = !lastView.equals(camera.matrixWorld); // e.g. the controls still gliding after a drag
+  lastView.copy(camera.matrixWorld);
+  return moved;
+}
+
 function loop() {
   requestAnimationFrame(loop);
+  if (!busy() && performance.now() > awakeUntil) {
+    clock.getDelta(); // so the next real frame doesn't jump
+    return;
+  }
   const dt = Math.min(clock.getDelta(), 0.1);
   if (selected) {
     positionBoxes();
@@ -2136,6 +2155,7 @@ async function start(box, name) {
   } catch (err) {
     ui.message.textContent = `Could not load run "${name}": ${err.message}`;
   }
+  wake(); // draw what just arrived
 }
 
 // a run built from the Vector space panel: refresh the run list and open it
