@@ -1326,12 +1326,13 @@ function outlineBoxes() {
     const on = focused && b === selected;
     b.state.boundsBox?.material.color.copy(on ? SELECTED_EDGE : BOX_EDGE);
     b.state.boundsBox?.children[0]?.material.color.set(on ? IMAGE_FACE : BOX_EDGE); // the image face, red when selected
-    if (b.state.group?.userData.axes) b.state.group.userData.axes.visible = on; // its X, Y, Z at the origin corner
+    if (b.state.group?.userData.axes) b.state.group.userData.axes.visible = on && el("show-axes-marker").checked; // X, Y, Z at its corner
   }
 }
 const LAYOUT_KEY = "sparc.boxes";
 const SELECTED_EDGE = new THREE.Color(P.exposed); // the selected box's outline
 const IMAGE_FACE = "#ff4d4f"; // the selected box's image face
+el("show-axes-marker").addEventListener("change", () => outlineBoxes());
 const BOX_EDGE = new THREE.Color(P.box);
 
 // the working variables above belong to one box at a time: put a box's into them, or take them back
