@@ -34,6 +34,16 @@ def load(paths):
     return runs, sets, models, acc
 
 
+def train_time(acc, m, sets):
+    """A model's training time per run, averaged over the data sets (seconds), or None if not recorded."""
+    t = [acc[m][d].get("seconds") for d in sets]
+    return sum(t) / len(t) if all(v is not None for v in t) else None
+
+
+def times_fair(runs):
+    return all(r.get("timing", "each model alone") == "each model alone" for r in runs)
+
+
 def ranks(sets, models, acc):
     """Average place (1 = best) of each model over the data sets."""
     total = {m: 0.0 for m in models}
@@ -98,14 +108,18 @@ def build(label, runs, sets, models, acc):
     place = ranks(sets, models, acc)
     head = "".join(f'<th class="num">{SHORT.get(d, d)}</th>' for d in sets)
     body = []
+    ref = train_time(acc, models[0], sets) if models else None  # speed-ups against the first row
     for m in models:
         cells = "".join(f'<td class="num"><b>{acc[m][d]["mean"] * 100:.1f}%</b> <span class="sd">±{acc[m][d]["sd"] * 100:.1f}</span></td>'
                         for d in sets)
         mean = sum(acc[m][d]["mean"] for d in sets) / len(sets)
         cls = ' class="sparc"' if m.startswith("sparc") else ""
+        t = train_time(acc, m, sets)
+        timing = (f'<td class="num">{t:.1f} s</td><td class="num">{ref / t:.1f}x</td>' if t and ref
+                  else '<td class="num">–</td><td class="num">–</td>')
         body.append(f'<tr{cls}><td class="model"><i style="background:{COLORS.get(m, "#9aa3b2")}"></i>'
                     f'{html.escape(name(m, m))}</td>{cells}<td class="num"><b>{mean * 100:.1f}%</b></td>'
-                    f'<td class="num">{place[m]:.1f}</td></tr>')
+                    f'<td class="num">{place[m]:.1f}</td>{timing}</tr>')
     sets_list = "".join(f"<li><b>{SHORT.get(d, d)}</b>: {html.escape(DATASETS.get(d, d))}</li>" for d in sets)
     r0 = runs[0]
     facts = (f"{len(r0['seeds'])} seeds, {r0['epochs']} epochs, batch {r0['batch']}, "
@@ -131,8 +145,10 @@ td {{ border-bottom: 1px solid #eceef2; padding: 4px 6px; }}
 <div class="sub">Held-out accuracy · {facts} · each model trained alone</div>
 <div class="box"><ul>{notes}</ul></div>
 <h2>Accuracy on every data set</h2>
-<table><tr><th>Model</th>{head}<th class="num">Average</th><th class="num">Avg place</th></tr>{"".join(body)}</table>
-<p class="caption">Mean of the seeds ± their spread. Avg place: 1 = the most accurate model on a data set, averaged over all of them.</p>
+<table><tr><th>Model</th>{head}<th class="num">Average</th><th class="num">Avg place</th><th class="num">Training time</th><th class="num">Speed</th></tr>{"".join(body)}</table>
+<p class="caption">Mean of the seeds ± their spread. Avg place: 1 = the most accurate model on a data set, averaged over all of them.
+Training time: seconds to train one run, averaged over the data sets; Speed: how many times faster than the first row.
+{"Each run was timed alone." if times_fair(runs) else "Some runs trained side by side, so their times are not comparable; speed tests time each run alone."}</p>
 <h2>SPARC against the standard spiking net of the same shape</h2>
 {gap_chart(sets, acc)}
 <p class="caption">Points of held-out accuracy SPARC is above (red, right) or below (grey, left) the textbook spiking net
@@ -147,12 +163,15 @@ def markdown(label, sets, models, acc):
     place = ranks(sets, models, acc)
     lines = [f"# {label}: the same models on {len(sets)} data sets", "",
              *[f"- {f}" for f in findings(sets, models, acc, place)], "",
-             "| Model | " + " | ".join(SHORT.get(d, d) for d in sets) + " | Average | Avg place |",
-             "|---|" + "---|" * (len(sets) + 2)]
+             "| Model | " + " | ".join(SHORT.get(d, d) for d in sets) + " | Average | Avg place | Training time | Speed |",
+             "|---|" + "---|" * (len(sets) + 4)]
+    ref = train_time(acc, models[0], sets) if models else None
     for m in models:
         mean = sum(acc[m][d]["mean"] for d in sets) / len(sets)
+        t = train_time(acc, m, sets)
+        timing = f"{t:.1f} s | {ref / t:.1f}x" if t and ref else "– | –"
         lines.append(f"| {name(m, m)} | " + " | ".join(f"{acc[m][d]['mean'] * 100:.1f}% ±{acc[m][d]['sd'] * 100:.1f}"
-                                                         for d in sets) + f" | {mean * 100:.1f}% | {place[m]:.1f} |")
+                                                         for d in sets) + f" | {mean * 100:.1f}% | {place[m]:.1f} | {timing} |")
     return "\n".join(lines) + "\n"
 
 
