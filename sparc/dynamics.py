@@ -35,6 +35,7 @@ weightless node from reaching absurd speeds; it is the only non-physical rule.
 
 import math
 
+import numba
 import numpy as np
 import torch
 
@@ -78,8 +79,38 @@ def resolve_impulse(v1, v2, n, inv_m1, inv_m2, e):
     return v1 - j * inv_m1 * n, v2 + j * inv_m2 * n
 
 
+@numba.njit(parallel=True, cache=True)
+def _repulsion(pos, radii, strength, reach):
+    """repulsion_forces, compiled: the same sum, node by node, without the N x N arrays."""
+    n = pos.shape[0]
+    f = np.zeros_like(pos)
+    inv_reach2 = 1.0 / reach ** 2
+    for i in numba.prange(n):
+        for j in range(n):
+            dx = pos[i, 0] - pos[j, 0]
+            dy = pos[i, 1] - pos[j, 1]
+            dz = pos[i, 2] - pos[j, 2]
+            d = math.sqrt(dx * dx + dy * dy + dz * dz)
+            if d <= 0 or d >= reach:
+                continue
+            dd = max(d, radii[i] + radii[j])
+            push = strength * (1 / (dd * dd) - inv_reach2) / d
+            f[i, 0] += push * dx
+            f[i, 1] += push * dy
+            f[i, 2] += push * dz
+    return f
+
+
 def repulsion_forces(pos, radii, strength=DEFAULT_REPULSION, reach=REPULSION_RANGE, chunk=512):
-    """(N,3) personal-space push on every node from every other node within `reach`."""
+    """(N,3) personal-space push on every node from every other node within `reach` (compiled: _repulsion;
+    repulsion_forces_numpy is the original, kept for the test that checks they agree)."""
+    if strength == 0:
+        return np.zeros_like(pos)
+    return _repulsion(np.ascontiguousarray(pos, dtype=np.float64), np.ascontiguousarray(radii, dtype=np.float64),
+                      float(strength), float(reach))
+
+
+def repulsion_forces_numpy(pos, radii, strength=DEFAULT_REPULSION, reach=REPULSION_RANGE, chunk=512):
     f = np.zeros_like(pos)
     if strength == 0:
         return f

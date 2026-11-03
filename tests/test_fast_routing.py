@@ -12,6 +12,7 @@ def answers_and_grads(make_model, edgewise):
     net = build_network(default_layers(), outputs=10, seed=3)
     model = make_model(net)
     model.edgewise = edgewise
+    model.fast = False  # the two PyTorch routings (the compiled look has its own test: test_fastspike.py)
     leaves = [net.weights, net.biases, model.w_in]
     for t in leaves:
         t.requires_grad_(True)

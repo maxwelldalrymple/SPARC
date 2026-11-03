@@ -29,6 +29,7 @@ input weights and each neuron's base threshold.
 
 import math
 
+import numpy as np
 import torch
 
 from .model import FALLOFF_SCALE, falloff
@@ -103,6 +104,7 @@ class RealisticModel:
         self.readout = readout
         self.conduction_speed = conduction_speed
         self.edgewise = False  # route spikes connection by connection (the original, slower way; tests compare)
+        self.fast = True  # run the whole look compiled (fastspike); False: the PyTorch tick loop below (tests compare)
         self.ticks = window
         self.falloff_scale = falloff_scale
         self.first = torch.nonzero(net.node_layer == 0).flatten()
@@ -144,6 +146,8 @@ class RealisticModel:
         delay = conduction_delays(net, self.conduction_speed)
         threshold = self.threshold.to(dtype)
         src, dst = net.edge_src, net.edge_dst
+        if self.fast and not self.edgewise:
+            return self._fast_forward(drive, eff, threshold, delay, src, dst)
         # Spikes reach each target (its connection's delay) ms later. Connections with the same delay are gathered
         # into one N x N matrix, so the current arriving each tick is a few matrix multiplies (fast both ways);
         # edgewise (for tests) routes every connection one by one instead, the original way
@@ -192,6 +196,23 @@ class RealisticModel:
         if self.readout == "voltage":
             return VOLTAGE_SCALE * torch.stack(out_charge).mean(dim=0)
         return spikes.sum(dim=0)[:, self.outputs]
+
+    def _fast_forward(self, drive, eff, threshold, delay, src, dst):
+        """The same look, compiled (fastspike.FastLook): one routine for every tick forward and one back."""
+        from . import spiking
+        from .fastspike import FastLook
+        n = self.net.num_nodes
+        is_out = np.full(n, -1, dtype=np.int64)
+        is_out[self.outputs.numpy()] = np.arange(len(self.outputs))
+        out, rates = FastLook.apply(drive, eff, threshold, src.numpy().astype(np.int64), dst.numpy().astype(np.int64),
+                                    delay.numpy().astype(np.int64), is_out, len(self.outputs), self.ticks,
+                                    self.readout == "voltage", float(spiking.SLOPE))
+        spikes, charge, shown = FastLook.last
+        self.rates = rates  # (batch, N) spikes per tick, in the gradient (for the activity rule)
+        self.last_spikes = torch.from_numpy(spikes)
+        self.last_charge = torch.from_numpy(charge)[:, None] if self.trace else None
+        self.last_voltage = torch.from_numpy(shown)[:, None] if self.trace else None
+        return out
 
     def parameters(self):
         return [self.net.weights, self.net.biases, self.w_in, self.threshold]
