@@ -89,6 +89,10 @@ DESCRIPTIONS = {
     "s7-w20": "SPARC-7 looking at each image for 20 ms instead of 30",
     "s7-b256": "SPARC-7 learning from 256 images per step instead of 128",
     "s7-fast": "SPARC-7 with both: 20 ms per image and 256 images per step",
+    "s7-b256-lr42": "SPARC-7, batch 256, learning rate 0.0042 (x1.4: the usual rule for a doubled batch with Adam)",
+    "s7-b256-lr6": "SPARC-7, batch 256, learning rate 0.006 (x2: scaled with the batch)",
+    "s7-fast-lr42": "SPARC-7, 20 ms + batch 256, learning rate 0.0042",
+    "s7-fast-lr6": "SPARC-7, 20 ms + batch 256, learning rate 0.006",
     "sparc-6": "SPARC-6: SPARC-5 with weaker signals (x0.4), so the first layer no longer fires near flat out",
     "sparc-5": "SPARC-5: SPARC-4 with a softer surrogate gradient (slope 5); pair with --lr-decay cosine",
     "l4-cos": "SPARC-4 with a cooling learning rate (cosine to zero by the last step)",
@@ -125,7 +129,7 @@ DESCRIPTIONS = {
 }
 LEARNING = ["l4-cos", "l4-long", "l4-slope5", "l4-scale15", "l4-act0"]  # how SPARC-4 learns: one change each
 SPEED = ["s6-b128", "s6-w30", "s6-fast"]  # SPARC-6 made faster: one change each, then both together
-SPEED7 = ["s7-w20", "s7-b256", "s7-fast"]  # SPARC-7 made faster still: one change each, then both
+SPEED7 = ["s7-w20", "s7-b256", "s7-fast", "s7-b256-lr42", "s7-b256-lr6", "s7-fast-lr42", "s7-fast-lr6"]  # SPARC-7 made faster still: one change each, then both
 EDGES = ["s6-r150", "s6-r90", "s6-pull", "s6-lateral", "s6-lat-pull"]  # SPARC-6 without the outward shove on each layer's edge neurons
 BOTTLENECKS = ["s5-cap", "s5-dense", "s5-gain", "s5-gain5", "s5-gain4", "s5-gain3"]  # SPARC-5 plus one fix each, from the probe of its runs
 TIERS = {
@@ -178,6 +182,8 @@ SPARC_FLAGS = {
         "s7-w20": ["--slope", "5", "--gain", "0.4", "--batch", "128", "--ticks", "20"],
         "s7-b256": ["--slope", "5", "--gain", "0.4", "--batch", "256", "--ticks", "30"],
         "s7-fast": ["--slope", "5", "--gain", "0.4", "--batch", "256", "--ticks", "20"],
+        **{f"s7-{name}-lr{tag}": ["--slope", "5", "--gain", "0.4", "--batch", "256", "--ticks", ticks, "--lr", lr]
+           for name, ticks in (("b256", "30"), ("fast", "20")) for tag, lr in (("42", "0.0042"), ("6", "0.006"))},
         "s6-b128": ["--slope", "5", "--gain", "0.4", "--batch", "128"],
         "s6-w30": ["--slope", "5", "--gain", "0.4", "--ticks", "30"],
         "s6-fast": ["--slope", "5", "--gain", "0.4", "--batch", "128", "--ticks", "30"],

@@ -500,3 +500,8 @@ Report: the newest benchmarks/*benchmark-suite_sparc-7-speed_run01.
 - Batch 256 costs accuracy (Organs -3.2, average -1.1) with the learning rate unchanged; worth retrying with the rate
   raised for the bigger batch before ruling it out. 20 ms is close (average -0.3, Organs -1.4 inside a ±1.5 spread).
   Nothing adopted.
+- Retest with the learning rate raised for batch 256 (report: newest *benchmark-suite_sparc-7-rate_run01; times from the
+  fair timing run above): batch 256 + rate 0.006 = 95.3 / 86.9 / 91.5 / 87.2 / 36.6, average 79.5 (SPARC-7 79.6), 8.6 s
+  (1.3x). 20 ms + batch 256 + rate 0.006 = 95.5 / 86.6 / 91.3 / 87.1 / 36.1, average 79.3, 6.7 s (1.7x); every
+  per-data-set difference from SPARC-7 inside its seed spread. Rate 0.0042 recovers less. The doubled batch needed the
+  doubled rate.
