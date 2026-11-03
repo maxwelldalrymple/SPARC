@@ -132,10 +132,17 @@ DESCRIPTIONS = {
     "cnn-dw": "tiny depthwise-separable convolutional net (MobileNet-style, 16-32-64 channels, batch norm)",
     "gru-rows": "recurrent net (GRU, 96 units) reading the image one row at a time, top to bottom",
     "svm-linear": "linear support vector machine (one hinge-loss layer 784 -> classes)",
+    "s8-d50": "SPARC-dev-8 starting with 50% of the possible connections instead of 20%",
+    "s8-d100": "SPARC-dev-8 starting with every possible connection between layers",
+    "s8-nofall": "SPARC-dev-8 without the distance falloff (a connection's full weight gets through, however long)",
+    "s8-grow": "SPARC-dev-8 growing connections 4x as readily (growth 0.6 instead of 0.15)",
+    "s8-nosettle": "SPARC-dev-8 without the critical period (rewiring and movement never fade)",
+    "s8-long": "SPARC-dev-8 trained 3x longer (9 epochs) with a cooling learning rate",
     "knn": "5 nearest neighbours by pixel distance (no learning: remembers every training image)",
     "forest": "random forest: 100 decision trees, each from a random sample of images (scikit-learn)",
     "boosted": "gradient-boosted trees: 100 rounds, each tree fixing the last ones' mistakes (scikit-learn; deterministic, so one fit serves every seed)",
 }
+WIRING = ["s8-d50", "s8-d100", "s8-nofall", "s8-grow", "s8-nosettle", "s8-long"]  # SPARC-dev-8, one wiring rule loosened each
 LEARNING = ["l4-cos", "l4-long", "l4-slope5", "l4-scale15", "l4-act0"]  # how SPARC-dev-4 learns: one change each
 SPEED = ["s6-b128", "s6-w30", "s6-fast"]  # SPARC-dev-6 made faster: one change each, then both together
 SPEED7 = ["s7-w20", "s7-b256", "s7-fast", "s7-b256-lr42", "s7-b256-lr6", "s7-fast-lr42", "s7-fast-lr6"]  # SPARC-dev-7 made faster still: one change each, then both
@@ -154,6 +161,7 @@ TIERS = {
     "Edges": ["sparc-6", *EDGES],
     "Speed 7": ["sparc-7", *SPEED7],
     "References": ["logistic", "mlp-128", "cnn"],
+    "Wiring": ["sparc-8", *WIRING],
     "Wide comparison": ["sparc-8", "sparc-7", "sparc-6", "snn-w2", "s8-static", "logistic", "svm-linear", "knn",
                         "forest", "boosted", "mlp-w2", "mlp-128", "cnn", "cnn-dw", "gru-rows"],
 }
@@ -162,11 +170,14 @@ BASELINES = ("logistic", "mlp-layout", "mlp-128", "cnn", "mlp-w3", "mlp-w2", "cn
 SPARC_MODELS = ("snn-standard", "sparc", "sparc-no-move", "sparc-no-rewire", "sparc-static",
                 "sparc-guided", "sparc-learned", "sparc-settle", "sparc-2",
                 "sparc-3", "sparc-3-long", "s2-gain", "s2-voltage", "s2-fast", "s2-window", "s2-nodale", "s2-dense", "s2-reach",
-                "sparc-3-w3", "sparc-3-w2", "snn-w3", "snn-w2", "sparc-4", "sparc-5", "sparc-6", "sparc-7", "sparc-8", "s8-static", *LEARNING, *BOTTLENECKS, *SPEED, *EDGES, *SPEED7)
+                "sparc-3-w3", "sparc-3-w2", "snn-w3", "snn-w2", "sparc-4", "sparc-5", "sparc-6", "sparc-7", "sparc-8", "s8-static", *WIRING, *LEARNING, *BOTTLENECKS, *SPEED, *EDGES, *SPEED7)
 # how each spiking model is run (sparc.run --dataset plus these)
 # the standard spiking net: textbook neurons, every connection, no space or physics
 SNN = ["--neuron", "spiking", "--density", "1", "--falloff", "0", "--motion", "random", "--speed", "0",
         "--growth", "0", "--no-prune"]
+S8 = ["--rewire", "guided", "--move", "learned", "--settle", "--conduction-speed", "300", "--readout", "voltage",
+      "--layers", WIDE["w2"][0], "--bounds", WIDE["w2"][1], "--slope", "5", "--gain", "0.4", "--batch", "256", "--ticks", "30",
+      "--lr", "0.006"]  # SPARC-dev-8
 SPARC_FLAGS = {
     "sparc": [],
     "sparc-no-move": ["--motion", "random", "--speed", "0"],
@@ -210,6 +221,10 @@ SPARC_FLAGS = {
     "s8-static": ["--rewire", "guided", "--settle", "--conduction-speed", "300", "--readout", "voltage", "--layers",
                   WIDE["w2"][0], "--bounds", WIDE["w2"][1], "--slope", "5", "--gain", "0.4", "--batch", "256", "--ticks",
                   "30", "--lr", "0.006", "--motion", "random", "--speed", "0", "--growth", "0", "--no-prune"],
+    # SPARC-dev-8 with one wiring rule loosened each (2026-11-03: are the rules holding connections back?)
+    **{k: [*(f for f in S8 if f != "--settle" or k != "s8-nosettle"), *extra] for k, extra in {
+        "s8-d50": ["--density", "0.5"], "s8-d100": ["--density", "1"], "s8-nofall": ["--falloff", "0"],
+        "s8-grow": ["--growth", "0.6"], "s8-nosettle": [], "s8-long": ["--epochs", "9", "--lr-decay", "cosine"]}.items()},
     "snn-standard": SNN,
     **{f"snn-{k}": [*SNN, "--layers", layers, "--bounds", box] for k, (layers, box, _) in WIDE.items()},
 }
