@@ -79,13 +79,14 @@ def resolve_impulse(v1, v2, n, inv_m1, inv_m2, e):
     return v1 - j * inv_m1 * n, v2 + j * inv_m2 * n
 
 
-@numba.njit(parallel=True, cache=True)
+@numba.njit(cache=True)
 def _repulsion(pos, radii, strength, reach):
-    """repulsion_forces, compiled: the same sum, node by node, without the N x N arrays."""
+    """repulsion_forces, compiled: the same sum, node by node, without the N x N arrays. On one core: for a few
+    hundred nodes waking a thread pool costs more than the sum (measured: 0.12 ms alone, 1.2 ms with the pool)."""
     n = pos.shape[0]
     f = np.zeros_like(pos)
     inv_reach2 = 1.0 / reach ** 2
-    for i in numba.prange(n):
+    for i in range(n):
         for j in range(n):
             dx = pos[i, 0] - pos[j, 0]
             dy = pos[i, 1] - pos[j, 1]

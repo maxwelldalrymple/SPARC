@@ -22,6 +22,20 @@ import torch
 from . import realistic as R
 
 
+def _performance_cores() -> int:
+    """Threads for the compiled ticks: one per performance core. Apple chips also have slower efficiency cores, and
+    an evenly split batch then waits for them (measured: 6 threads faster than 8 on an M1 Pro)."""
+    import subprocess
+    try:
+        n = int(subprocess.run(["sysctl", "-n", "hw.perflevel0.physicalcpu"], capture_output=True, text=True).stdout)
+    except (OSError, ValueError):
+        return numba.config.NUMBA_NUM_THREADS
+    return max(1, min(n, numba.config.NUMBA_NUM_THREADS))
+
+
+numba.set_num_threads(_performance_cores())
+
+
 @numba.njit(parallel=True, fastmath=False, cache=True)
 def _forward(drive, src, dst, delay, eff, threshold, is_out, n_out, ticks, voltage_readout, voltage_scale,
              mem_decay, syn_decay, adapt_decay, v_rest, v_reset, v_peak, gap, refractory_ms, adapt_step):
