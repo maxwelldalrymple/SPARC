@@ -1732,12 +1732,13 @@ function frameAll() {
   if (all.isEmpty()) return;
   const sphere = all.getBoundingSphere(new THREE.Sphere());
   controls.target.copy(sphere.center);
-  // view from the input side so +z (along a row) reads left to right and layers run left to right, far
-  // enough back that every box fits on screen
+  // far enough back that every box fits on screen, with room for the bars and panels over the edges of the view
   const fov = THREE.MathUtils.degToRad(camera.fov) / 2;
-  const distance = (sphere.radius / Math.sin(Math.min(fov, Math.atan(Math.tan(fov) * camera.aspect)))) * 1.05;
+  const distance = (sphere.radius / Math.sin(Math.min(fov, Math.atan(Math.tan(fov) * camera.aspect)))) * 1.3;
   camera.up.set(0, 1, 0); // level again, however the view was turned
-  camera.position.copy(sphere.center).add(new THREE.Vector3(-1.1, 0.7, 1.3).normalize().multiplyScalar(distance));
+  // the standard view: side-on and level, the image face on the left and the answer side on the right (X runs left to
+  // right, Y up, looking along -Z)
+  camera.position.copy(sphere.center).add(new THREE.Vector3(0, 0, 1).multiplyScalar(distance));
   camera.lookAt(sphere.center);
   controls.update();
 }
@@ -1835,13 +1836,7 @@ async function applyLayout(data) {
   await Promise.all(boxes.map((box) => start(box, box.runName)));
   select(selected);
   setFocus(Boolean(data.focused));
-  if (data.camera) {
-    camera.position.fromArray(data.camera.position);
-    controls.target.fromArray(data.camera.target);
-    controls.update();
-  } else {
-    frameAll();
-  }
+  frameAll(); // every layout opens on the standard view (image face left, answers right, level), not a saved angle
   saveLayout();
 }
 
@@ -2171,8 +2166,15 @@ function squareUpTo(axis) {
   const centre = g.localToWorld(pivotOf(box).clone());
   const distance = camera.position.distanceTo(controls.target);
   const view = camera.position.clone().sub(controls.target).normalize();
-  const square = (v, perpTo) => AXIS_UPS.filter((a) => perpTo.every((p) => Math.abs(a.dot(p)) < 0.5))
-    .reduce((b, a) => (a.dot(v) > b.dot(v) ? a : b));
+  // the straight axis nearest to v that is square to everything in perpTo; for a slanted spin axis (the screen's
+  // vertical at an angle) there may be none, and then the view just keeps v, made square to perpTo
+  const square = (v, perpTo) => {
+    const ok = AXIS_UPS.filter((a) => perpTo.every((p) => Math.abs(a.dot(p)) < 0.5));
+    if (ok.length) return ok.reduce((b, a) => (a.dot(v) > b.dot(v) ? a : b));
+    const w = v.clone();
+    for (const p of perpTo) w.addScaledVector(p, -w.dot(p));
+    return w.lengthSq() > 1e-6 ? w.normalize() : new THREE.Vector3(0, 0, 1).cross(perpTo[0]).normalize();
+  };
   let dir, up;
   if (Math.abs(view.dot(axis)) > 0.9) { // looking down the axis: straight down it
     dir = axis.clone().multiplyScalar(Math.sign(view.dot(axis)));
