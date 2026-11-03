@@ -22,7 +22,7 @@ const PANELS = [
   { icon: "sprout", label: "Rewire", title: "Rewiring", about: "New connections growing, unused ones pruned, and which nodes are doing it." },
   { icon: "orbit", label: "Physics", title: "Physics", about: "Force arrows and collision flashes: why and how nodes move." },
   { icon: "crop", label: "Slice", title: "Box size", about: "Cut the box down to a window or a cross-section to look at one part." },
-  { icon: "target", label: "Nodes", title: "Nodes", about: "Hide nodes, or show only some: single nodes, layers, rows, columns." },
+  { icon: "target", label: "Nodes", title: "Nodes", about: "Hide nodes, show only some, or colour them: single nodes, layers, rows, columns, groups." },
   { icon: "chain", label: "Groups", title: "Custom connections", about: "Pick nodes by name to draw their connections, pairs and shapes." },
   { icon: "build", label: "Build", title: "Build network", about: "Design a new network and train it: layers, space, neurons, training." },
 ];

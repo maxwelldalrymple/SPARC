@@ -215,6 +215,18 @@
       <div class="cc-row">
         <button id="hn-clear" data-tip="Remove every pick and show all nodes again.">Clear all</button>
       </div>
+      <div class="vs-section" data-tip="Give nodes a colour of your own. Type one pick or several separated by commas (they become one group with one colour), the same way as above: a node (HB2), a layer (L2), a range (L1-3), a row or column of a layer (L2 row 0, L2 col 3), a row or column in every layer (row 0, col 3), or a kind (output, exposed, hidden). Pick the colour, then Add. Later entries win where they overlap. Click a swatch to change its colour, a chip to switch it off, x to remove it. Firing and gold / orchid rewiring colours still show on top while those are on.">Colours</div>
+      <div class="cc-entry">
+        <input id="nc-input" type="text" list="node-ids" placeholder="e.g. L0 row 5, HB2, L1-2" autocomplete="off"
+          aria-label="Nodes to colour" data-tip="Give nodes a colour of your own. Type one pick or several separated by commas (they become one group with one colour), the same way as above: a node (HB2), a layer (L2), a range (L1-3), a row or column of a layer (L2 row 0, L2 col 3), a row or column in every layer (row 0, col 3), or a kind (output, exposed, hidden). Pick the colour, then Add. Later entries win where they overlap. Click a swatch to change its colour, a chip to switch it off, x to remove it. Firing and gold / orchid rewiring colours still show on top while those are on.">
+        <input id="nc-color" type="color" class="swatch" value="#ff8a3d" aria-label="Colour" data-tip="The colour for the next entry.">
+        <button id="nc-add" data-tip="Colour these nodes.">Add</button>
+      </div>
+      <div id="nc-error" role="alert"></div>
+      <div id="nc-entries" class="chips"></div>
+      <div class="cc-row">
+        <button id="nc-clear" data-tip="Remove every colour: all nodes back to their usual colours.">Clear colours</button>
+      </div>
     </div>
       </div>
     </details>

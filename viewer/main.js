@@ -12,6 +12,7 @@ import { P } from "./palette.js";
 import { CustomConnections } from "./custom.js";
 import { CustomPanel } from "./customPanel.js";
 import { HidePanel } from "./hidePanel.js";
+import { ColourPanel } from "./colourPanel.js";
 import { DEFAULT_SCHEME, ResultantArrows, SPEED_SCHEMES } from "./arrows.js";
 import { InputImage } from "./inputImage.js";
 import { PhysicsEvents } from "./events.js";
@@ -483,6 +484,7 @@ function showBoxInUi() {
   ui.showResultants.parentElement.classList.toggle("disabled", !arrows);
   panel.setNodeIds(manifest.node_ids, names);
   hidePanel.setRun(manifest.layers, manifest.node_layer, names, manifest.node_ids);
+  colourPanel.render();
   applyCustom();
   arrows?.setScheme(ui.arrowScheme.value);
   showSchemeLegend();
@@ -826,9 +828,10 @@ function updateScene() {
 
   // learning: output nodes glow with the network's probability for their digit at this frame
   const training = manifest.training ? manifest.training.probs[f0] : null;
+  const ownColour = colourPanel.colours(n); // the Nodes panel's colours (null: none set)
   if (training) {
     for (let i = 0; i < n; i++) {
-      if (!isOutput[i]) continue;
+      if (!isOutput[i] || ownColour?.[i]) continue;
       outputColor.copy(OUTPUT_DIM).lerp(OUTPUT_LIT, training[outputIndex[i]]);
       nodesMesh.setColorAt(i, outputColor);
     }
@@ -841,9 +844,10 @@ function updateScene() {
   isGold.fill(0);
   for (let i = 0; i < n; i++) {
     const kind = manifest.layers[manifest.node_layer[i]].kind;
-    if (training && isOutput[i] && !activity) continue; // outputs keep their probability glow
+    if (training && isOutput[i] && !activity && !ownColour?.[i]) continue; // outputs keep their probability glow
     activityColor.copy(LAYER_COLORS[kind] ?? LAYER_COLORS.hidden);
     if (inhibitory[i]) activityColor.multiplyScalar(INHIBITORY_SHADE);
+    if (ownColour?.[i]) activityColor.copy(ownColour[i]); // a colour of your own replaces the usual one
     if (growLevel && ui.showRewireNodes.checked && !isOutput[i]) {
       // gold/violet mode shows only gold, violet and a neutral grey: growing nodes are gold (brighter the
       // more steadily they grow; steady growers are gold metal), pruned nodes violet (brighter the more
@@ -1066,6 +1070,7 @@ function drawLines(f0, shown) {
 
 const panel = new CustomPanel(applyCustom);
 const hidePanel = new HidePanel(() => {}); // the scene redraws every frame and asks it for its mask
+const colourPanel = new ColourPanel((text) => hidePanel.resolve(text)); // same picks, each with a colour
 
 function applyCustom() {
   if (!custom) return;
@@ -1298,7 +1303,7 @@ function stash(box) {
     inhibitory, growLevel, pruneLevel, goldOn, minMass, group };
   if (box === selected) {
     box.panel = { groups: panel.groups, colors: panel.colors, active: panel.active };
-    box.hide = { picks: hidePanel.picks };
+    box.hide = { picks: hidePanel.picks, colours: colourPanel.entries };
   }
 }
 // do something with one box's variables in place, then go back to the selected box's
@@ -1387,6 +1392,8 @@ function select(box) {
   writeSettings(box.settings);
   Object.assign(panel, box.panel ? structuredClone(box.panel) : { groups: [[]], colors: [], active: 0 });
   hidePanel.picks = box.hide ? structuredClone(box.hide.picks) : [];
+  colourPanel.entries = box.hide?.colours ? structuredClone(box.hide.colours) : [];
+  colourPanel.render();
   if (run) showBoxInUi();
   else ui.run.value = box.runName ?? ui.run.value;
   outlineBoxes();

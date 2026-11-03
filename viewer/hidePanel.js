@@ -3,7 +3,7 @@
 // survive switching runs and are worked out again for each run's layout. Every visit starts with none;
 // a saved layout keeps them.
 //
-//   HB2 / EA0 / B2      one node (the shown name or the plain id)
+//   HB2 / EA0 / B2      one node (the shown name or the plain id; L + a number always means a layer)
 //   L2 / layer 2        a whole layer (layers are numbered from 0, as in the node names)
 //   L1-3                layers 1 to 3
 //   L2 row 0 / L2 r0    a row of layer 2 (rows count from the bottom, from 0, like the node numbering)
@@ -53,7 +53,9 @@ export class HidePanel {
     if (!this.layout) return null;
     const { layers, starts, index } = this.layout;
     const t = text.trim().toUpperCase().replace(/\s+/g, " ");
-    if (index.has(t)) return [index.get(t)];
+    // L + a number is always a layer (L1, L1-3, L2 row 0), even where a node has that plain id: that node is still
+    // reachable by its shown name (EL1, HL1)
+    if (index.has(t) && !/^L\d/.test(t)) return [index.get(t)];
     // whole kinds of layer by name: the answer row, every exposed layer, every hidden layer
     const kind = { OUTPUT: "output", OUTPUTS: "output", ANSWER: "output", ANSWERS: "output", "ANSWER ROW": "output",
                    EXPOSED: "exposed", HIDDEN: "hidden" }[t];
