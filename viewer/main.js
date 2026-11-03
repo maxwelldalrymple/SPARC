@@ -439,6 +439,23 @@ function buildRun() {
   );
   boundsBox.add(imageFace);
   group.add(boundsBox);
+  // the cell's own X, Y, Z at its origin corner (the low corner of the box), shown while the cell is selected, in the
+  // axis gizmo's colours; it turns with the cell, so you can always see which way its axes run
+  const axesMarker = new THREE.Group();
+  const reach = Math.min(bx, by, bz) * 0.3;
+  [[1, 0, 0, "#ff5c6c", "X"], [0, 1, 0, "#7bd37b", "Y"], [0, 0, 1, "#5c9dff", "Z"]].forEach(([x, y, z, color, name]) => {
+    const tip = new THREE.Vector3(x, y, z).multiplyScalar(reach);
+    axesMarker.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), tip]),
+      new THREE.LineBasicMaterial({ color, depthTest: false })));
+    const label = new TextSprite(name, labelHeight * 2, color);
+    label.position.copy(tip.multiplyScalar(1.15));
+    label.material.depthTest = false;
+    axesMarker.add(label);
+  });
+  axesMarker.renderOrder = 10;
+  axesMarker.visible = false;
+  group.add(axesMarker);
+  group.userData.axes = axesMarker;
   // an invisible solid box, so clicks in the scene can find which box they hit
   pickMesh = new THREE.Mesh(new THREE.BoxGeometry(bx, by, bz), new THREE.MeshBasicMaterial({ visible: false }));
   pickMesh.position.copy(boundsBox.position);
@@ -600,6 +617,7 @@ function applyWindow() {
   pickMesh.scale.set(...[0, 1, 2].map((k) => Math.max(size[k], bounds[k] * 0.06) / bounds[k]));
   // the layout packs boxes against each other's windows (positionBoxes)
   group.userData.window = { lo: [...windowLo], hi: [...windowHi] };
+  group.userData.axes?.position.set(windowLo[0], windowLo[1], windowLo[2]); // the marker sits on the box's low corner
   group.userData.full = base.map(([lo, hi]) => hi - lo); // the grid makes room for the box as drawn
   inputImage?.place(base[0][0], base[1], base[2]); // the image fills the box's left face
 
@@ -618,6 +636,7 @@ function applyWindow() {
   }
   group.traverse((obj) => {
     if (!obj.material || obj === boundsBox || obj.parent === boundsBox || obj === pickMesh || obj === boxLabel) return;
+    if (obj.parent === group.userData.axes) return; // the axes marker is never cut
     if (labels && obj.parent === labels) return; // names are hidden or shown whole, never cut
     for (const m of Array.isArray(obj.material) ? obj.material : [obj.material]) {
       if (m.clippingPlanes !== clipPlanes) {
@@ -1307,6 +1326,7 @@ function outlineBoxes() {
     const on = focused && b === selected;
     b.state.boundsBox?.material.color.copy(on ? SELECTED_EDGE : BOX_EDGE);
     b.state.boundsBox?.children[0]?.material.color.set(on ? IMAGE_FACE : BOX_EDGE); // the image face, red when selected
+    if (b.state.group?.userData.axes) b.state.group.userData.axes.visible = on; // its X, Y, Z at the origin corner
   }
 }
 const LAYOUT_KEY = "sparc.boxes";
@@ -2028,9 +2048,8 @@ function solidOf(b) {
   const key = `${st.time}|${b.spin.axis.toArray()}|${st.shownMask?.join("")}`;
   if (b.solid?.key === key) return b.solid.mesh;
   if (b.solid) { g.remove(b.solid.mesh); b.solid.mesh.geometry.dispose(); b.solid.mesh.material.dispose(); }
-  // in the cell's own space: its middle, and the axis as seen from inside the (already turned) cell
-  const w = g.userData.window;
-  const mid = new THREE.Vector3(...[0, 1, 2].map((k) => (w.lo[k] + w.hi[k]) / 2));
+  // in the cell's own space: its middle (the centre of its neurons), and the axis as seen from inside the turned cell
+  const mid = pivotOf(b);
   const axis = b.spin.axis.clone().applyQuaternion(b.spin.base.clone().invert()).normalize();
   const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), axis); // a torus lies around z
   const base = st.nodesMesh.geometry.parameters.radius;
@@ -2091,10 +2110,21 @@ function orientCell(box) {
   const group = box.state.group;
   if (!group) return;
   const q = box.turned ?? IDENTITY;
-  const w = group.userData.window;
-  const mid = w ? new THREE.Vector3(...[0, 1, 2].map((k) => (w.lo[k] + w.hi[k]) / 2)) : new THREE.Vector3();
+  const mid = pivotOf(box);
   group.quaternion.copy(q);
   group.position.add(mid.clone().sub(mid.clone().applyQuaternion(q))); // about its own middle, not its corner
+}
+// the middle a cell spins about, in its own space: the centre of its neurons (where they are when the spin begins),
+// so the spin axis runs through the network itself and nothing wobbles around it
+function pivotOf(box) {
+  if (box.spin?.pivot) return box.spin.pivot;
+  const cur = box.state.current;
+  const c = new THREE.Vector3();
+  if (!cur?.length) return c;
+  for (let i = 0; i < cur.length; i += 3) c.add(new THREE.Vector3(cur[i], cur[i + 1], cur[i + 2]));
+  c.divideScalar(cur.length / 3);
+  if (box.spin) box.spin.pivot = c;
+  return c;
 }
 const IDENTITY = new THREE.Quaternion();
 function turnCell(box, angle) {
@@ -2129,28 +2159,32 @@ gizmo.onReset = () => {
   gizmo.showSpin(null);
 };
 
-// starting a spin: the view centres on the cell and squares up to the axis: side-on with the axis straight up the
-// screen, or, when you were already looking along the axis, straight down it
+// starting a spin: the view centres on the cell's neurons (what it spins about) and squares up to the axis, keeping
+// it the way it already lay on screen: an axis running across the screen stays across (level, side-on), one running
+// up stays up, and when you were looking along it the view looks straight down it. Always square to the cell's axes.
 function squareUpTo(axis) {
   const box = selected ?? boxes[0];
-  if (!box?.state.pickMesh) return;
+  const g = box?.state.group;
+  if (!g) return;
   scene.updateMatrixWorld();
-  const centre = new THREE.Box3().setFromObject(box.state.pickMesh).getCenter(new THREE.Vector3());
+  const centre = g.localToWorld(pivotOf(box).clone());
   const distance = camera.position.distanceTo(controls.target);
   const view = camera.position.clone().sub(controls.target).normalize();
-  let toView = camera.quaternion.clone();
-  if (axis) {
-    const along = view.dot(axis);
-    let dir, up;
-    if (Math.abs(along) > 0.9) { // looking down the axis: straight down it, up on the nearest axis
-      dir = axis.clone().multiplyScalar(Math.sign(along));
-      up = AXIS_UPS.filter((a) => Math.abs(a.dot(dir)) < 0.5).reduce((b, a) => (a.dot(camera.up) > b.dot(camera.up) ? a : b));
-    } else { // side-on: the axis straight up the screen
-      dir = view.clone().addScaledVector(axis, -along).normalize();
-      up = axis.clone().multiplyScalar(camera.up.dot(axis) < 0 ? -1 : 1);
-    }
-    toView.setFromRotationMatrix(new THREE.Matrix4().lookAt(dir.multiplyScalar(distance), new THREE.Vector3(), up));
+  const square = (v, perpTo) => AXIS_UPS.filter((a) => perpTo.every((p) => Math.abs(a.dot(p)) < 0.5))
+    .reduce((b, a) => (a.dot(v) > b.dot(v) ? a : b));
+  let dir, up;
+  if (Math.abs(view.dot(axis)) > 0.9) { // looking down the axis: straight down it
+    dir = axis.clone().multiplyScalar(Math.sign(view.dot(axis)));
+    up = square(camera.up, [dir]);
+  } else if (Math.abs(camera.up.dot(axis)) > 0.7) { // the axis runs up the screen: keep it straight up
+    up = axis.clone().multiplyScalar(Math.sign(camera.up.dot(axis)));
+    dir = square(view, [axis]);
+  } else { // the axis runs across the screen: keep it level, look at the cell side-on
+    up = square(camera.up, [axis]);
+    dir = square(view, [axis, up]);
   }
+  const toView = new THREE.Quaternion().setFromRotationMatrix(
+    new THREE.Matrix4().lookAt(dir.clone().multiplyScalar(distance), new THREE.Vector3(), up));
   glide = { fromPos: camera.position.clone(), fromTarget: controls.target.clone(), toTarget: centre, t: 0, distance,
     fromView: camera.quaternion.clone(), toView };
 }

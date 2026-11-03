@@ -1,0 +1,720 @@
+{
+ "label": "SPARC-6 edges organamnist",
+ "data": "organamnist",
+ "norm": "centre",
+ "lr_decay": "none",
+ "date": "2026-11-03T03:59",
+ "epochs": 3,
+ "batch": 64,
+ "seeds": [
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "holdout": 2000,
+ "baseline_lr": 0.001,
+ "threads": 4,
+ "timing": "side by side (not fair)",
+ "tiers": {
+  "Peers": [],
+  "Ablations": [],
+  "Candidates": [
+   "sparc-6"
+  ],
+  "Experiments": [],
+  "Layouts": [
+   "mlp-w2"
+  ],
+  "Sweep": [],
+  "Learning": [],
+  "Bottlenecks": [],
+  "Speed": [
+   "sparc-6"
+  ],
+  "Edges": [
+   "sparc-6",
+   "s6-r150",
+   "s6-r90",
+   "s6-pull",
+   "s6-lateral",
+   "s6-lat-pull"
+  ],
+  "References": []
+ },
+ "results": {
+  "sparc-6": {
+   "1": {
+    "accuracy": 0.8845,
+    "per_epoch": [
+     0.809,
+     0.854,
+     0.8845
+    ],
+    "loss": 0.373431,
+    "params": 96321,
+    "ops": 99593,
+    "ms_per_image": 0.3988,
+    "seconds": 47.9,
+    "wall_seconds": 53.5,
+    "reused": true
+   },
+   "2": {
+    "accuracy": 0.883,
+    "per_epoch": [
+     0.8095,
+     0.8755,
+     0.883
+    ],
+    "loss": 0.368015,
+    "params": 96318,
+    "ops": 99482,
+    "ms_per_image": 0.425,
+    "seconds": 51.0,
+    "wall_seconds": 56.5,
+    "reused": true
+   },
+   "3": {
+    "accuracy": 0.8805,
+    "per_epoch": [
+     0.822,
+     0.8595,
+     0.8805
+    ],
+    "loss": 0.352797,
+    "params": 96293,
+    "ops": 99285,
+    "ms_per_image": 0.3977,
+    "seconds": 47.7,
+    "wall_seconds": 53.2,
+    "reused": true
+   },
+   "4": {
+    "accuracy": 0.887,
+    "per_epoch": [
+     0.7865,
+     0.8435,
+     0.887
+    ],
+    "loss": 0.378647,
+    "params": 96226,
+    "ops": 98961,
+    "ms_per_image": 0.3973,
+    "seconds": 47.7,
+    "wall_seconds": 53.1,
+    "reused": true
+   },
+   "5": {
+    "accuracy": 0.9005,
+    "per_epoch": [
+     0.826,
+     0.8795,
+     0.9005
+    ],
+    "loss": 0.319088,
+    "params": 96284,
+    "ops": 99262,
+    "ms_per_image": 0.4327,
+    "seconds": 51.9,
+    "wall_seconds": 57.6,
+    "reused": true
+   }
+  },
+  "s6-r150": {
+   "2": {
+    "accuracy": 0.883,
+    "per_epoch": [
+     0.811,
+     0.8675,
+     0.883
+    ],
+    "loss": 0.367564,
+    "params": 96319,
+    "ops": 99513,
+    "ms_per_image": 0.5997,
+    "seconds": 72.0,
+    "wall_seconds": 79.3
+   },
+   "4": {
+    "accuracy": 0.8735,
+    "per_epoch": [
+     0.7735,
+     0.8445,
+     0.8735
+    ],
+    "loss": 0.39498,
+    "params": 96240,
+    "ops": 98967,
+    "ms_per_image": 0.5914,
+    "seconds": 71.0,
+    "wall_seconds": 79.3
+   },
+   "1": {
+    "accuracy": 0.8835,
+    "per_epoch": [
+     0.813,
+     0.865,
+     0.8835
+    ],
+    "loss": 0.372593,
+    "params": 96324,
+    "ops": 99723,
+    "ms_per_image": 0.5992,
+    "seconds": 71.9,
+    "wall_seconds": 80.4
+   },
+   "3": {
+    "accuracy": 0.8885,
+    "per_epoch": [
+     0.82,
+     0.869,
+     0.8885
+    ],
+    "loss": 0.369777,
+    "params": 96295,
+    "ops": 99302,
+    "ms_per_image": 0.6063,
+    "seconds": 72.8,
+    "wall_seconds": 80.4
+   },
+   "5": {
+    "accuracy": 0.8905,
+    "per_epoch": [
+     0.823,
+     0.875,
+     0.8905
+    ],
+    "loss": 0.331824,
+    "params": 96282,
+    "ops": 99289,
+    "ms_per_image": 0.453,
+    "seconds": 54.4,
+    "wall_seconds": 60.3
+   }
+  },
+  "s6-r90": {
+   "1": {
+    "accuracy": 0.896,
+    "per_epoch": [
+     0.822,
+     0.8715,
+     0.896
+    ],
+    "loss": 0.341057,
+    "params": 96331,
+    "ops": 99672,
+    "ms_per_image": 0.4632,
+    "seconds": 55.6,
+    "wall_seconds": 61.3
+   },
+   "2": {
+    "accuracy": 0.888,
+    "per_epoch": [
+     0.8155,
+     0.855,
+     0.888
+    ],
+    "loss": 0.356014,
+    "params": 96335,
+    "ops": 99569,
+    "ms_per_image": 0.4602,
+    "seconds": 55.2,
+    "wall_seconds": 60.3
+   },
+   "3": {
+    "accuracy": 0.8825,
+    "per_epoch": [
+     0.825,
+     0.86,
+     0.8825
+    ],
+    "loss": 0.367628,
+    "params": 96298,
+    "ops": 99274,
+    "ms_per_image": 0.4575,
+    "seconds": 54.9,
+    "wall_seconds": 60.3
+   },
+   "4": {
+    "accuracy": 0.8715,
+    "per_epoch": [
+     0.7775,
+     0.843,
+     0.8715
+    ],
+    "loss": 0.404184,
+    "params": 96252,
+    "ops": 99078,
+    "ms_per_image": 0.5063,
+    "seconds": 60.8,
+    "wall_seconds": 67.3
+   },
+   "5": {
+    "accuracy": 0.9005,
+    "per_epoch": [
+     0.835,
+     0.877,
+     0.9005
+    ],
+    "loss": 0.313428,
+    "params": 96293,
+    "ops": 99347,
+    "ms_per_image": 0.5413,
+    "seconds": 65.0,
+    "wall_seconds": 71.3
+   }
+  },
+  "s6-pull": {
+   "1": {
+    "accuracy": 0.895,
+    "per_epoch": [
+     0.8075,
+     0.863,
+     0.895
+    ],
+    "loss": 0.352597,
+    "params": 96323,
+    "ops": 99752,
+    "ms_per_image": 0.5358,
+    "seconds": 64.3,
+    "wall_seconds": 71.3
+   },
+   "2": {
+    "accuracy": 0.8825,
+    "per_epoch": [
+     0.814,
+     0.86,
+     0.8825
+    ],
+    "loss": 0.36039,
+    "params": 96319,
+    "ops": 99568,
+    "ms_per_image": 0.5439,
+    "seconds": 65.3,
+    "wall_seconds": 71.3
+   },
+   "3": {
+    "accuracy": 0.8745,
+    "per_epoch": [
+     0.8245,
+     0.8605,
+     0.8745
+    ],
+    "loss": 0.372152,
+    "params": 96294,
+    "ops": 99215,
+    "ms_per_image": 0.5423,
+    "seconds": 65.1,
+    "wall_seconds": 72.3
+   },
+   "4": {
+    "accuracy": 0.877,
+    "per_epoch": [
+     0.7725,
+     0.837,
+     0.877
+    ],
+    "loss": 0.389523,
+    "params": 96233,
+    "ops": 98980,
+    "ms_per_image": 0.5356,
+    "seconds": 64.3,
+    "wall_seconds": 71.3
+   },
+   "5": {
+    "accuracy": 0.8855,
+    "per_epoch": [
+     0.821,
+     0.883,
+     0.8855
+    ],
+    "loss": 0.335649,
+    "params": 96285,
+    "ops": 99312,
+    "ms_per_image": 0.5352,
+    "seconds": 64.2,
+    "wall_seconds": 71.3
+   }
+  },
+  "s6-lateral": {
+   "1": {
+    "accuracy": 0.869,
+    "per_epoch": [
+     0.8215,
+     0.854,
+     0.869
+    ],
+    "loss": 0.370871,
+    "params": 99487,
+    "ops": 114510,
+    "ms_per_image": 0.5937,
+    "seconds": 71.2,
+    "wall_seconds": 79.4
+   },
+   "2": {
+    "accuracy": 0.8765,
+    "per_epoch": [
+     0.802,
+     0.845,
+     0.8765
+    ],
+    "loss": 0.399429,
+    "params": 99419,
+    "ops": 113479,
+    "ms_per_image": 0.5337,
+    "seconds": 64.0,
+    "wall_seconds": 70.4
+   },
+   "3": {
+    "accuracy": 0.8885,
+    "per_epoch": [
+     0.822,
+     0.8645,
+     0.8885
+    ],
+    "loss": 0.375383,
+    "params": 99431,
+    "ops": 113202,
+    "ms_per_image": 0.5235,
+    "seconds": 62.8,
+    "wall_seconds": 69.3
+   },
+   "4": {
+    "accuracy": 0.8705,
+    "per_epoch": [
+     0.7875,
+     0.847,
+     0.8705
+    ],
+    "loss": 0.41067,
+    "params": 99454,
+    "ops": 113772,
+    "ms_per_image": 0.5308,
+    "seconds": 63.7,
+    "wall_seconds": 70.4
+   },
+   "5": {
+    "accuracy": 0.898,
+    "per_epoch": [
+     0.8215,
+     0.8835,
+     0.898
+    ],
+    "loss": 0.33062,
+    "params": 99451,
+    "ops": 112275,
+    "ms_per_image": 0.539,
+    "seconds": 64.7,
+    "wall_seconds": 71.4
+   }
+  },
+  "s6-lat-pull": {
+   "1": {
+    "accuracy": 0.8705,
+    "per_epoch": [
+     0.8265,
+     0.8665,
+     0.8705
+    ],
+    "loss": 0.378541,
+    "params": 99488,
+    "ops": 113985,
+    "ms_per_image": 0.5007,
+    "seconds": 60.1,
+    "wall_seconds": 66.3
+   },
+   "2": {
+    "accuracy": 0.8655,
+    "per_epoch": [
+     0.8015,
+     0.85,
+     0.8655
+    ],
+    "loss": 0.428072,
+    "params": 99420,
+    "ops": 112882,
+    "ms_per_image": 0.5048,
+    "seconds": 60.6,
+    "wall_seconds": 66.3
+   },
+   "3": {
+    "accuracy": 0.879,
+    "per_epoch": [
+     0.807,
+     0.864,
+     0.879
+    ],
+    "loss": 0.382818,
+    "params": 99431,
+    "ops": 113142,
+    "ms_per_image": 0.5012,
+    "seconds": 60.1,
+    "wall_seconds": 66.3
+   },
+   "4": {
+    "accuracy": 0.8725,
+    "per_epoch": [
+     0.7945,
+     0.8365,
+     0.8725
+    ],
+    "loss": 0.408299,
+    "params": 99458,
+    "ops": 113842,
+    "ms_per_image": 0.5175,
+    "seconds": 62.1,
+    "wall_seconds": 68.3
+   },
+   "5": {
+    "accuracy": 0.8965,
+    "per_epoch": [
+     0.8185,
+     0.8825,
+     0.8965
+    ],
+    "loss": 0.332419,
+    "params": 99451,
+    "ops": 112319,
+    "ms_per_image": 0.4756,
+    "seconds": 57.1,
+    "wall_seconds": 63.3
+   }
+  },
+  "mlp-w2": {
+   "1": {
+    "accuracy": 0.9005,
+    "per_epoch": [
+     0.8065,
+     0.865,
+     0.9005
+    ],
+    "loss": 0.32612,
+    "params": 99784,
+    "ops": 99616,
+    "ms_per_image": 0.0104,
+    "seconds": 1.2,
+    "reused": true
+   },
+   "2": {
+    "accuracy": 0.892,
+    "per_epoch": [
+     0.807,
+     0.8685,
+     0.892
+    ],
+    "loss": 0.30739,
+    "params": 99784,
+    "ops": 99616,
+    "ms_per_image": 0.0107,
+    "seconds": 1.3,
+    "reused": true
+   },
+   "3": {
+    "accuracy": 0.902,
+    "per_epoch": [
+     0.7945,
+     0.8805,
+     0.902
+    ],
+    "loss": 0.31104,
+    "params": 99784,
+    "ops": 99616,
+    "ms_per_image": 0.0109,
+    "seconds": 1.3,
+    "reused": true
+   },
+   "4": {
+    "accuracy": 0.8995,
+    "per_epoch": [
+     0.8,
+     0.8545,
+     0.8995
+    ],
+    "loss": 0.31149,
+    "params": 99784,
+    "ops": 99616,
+    "ms_per_image": 0.0109,
+    "seconds": 1.3,
+    "reused": true
+   },
+   "5": {
+    "accuracy": 0.9,
+    "per_epoch": [
+     0.8085,
+     0.8725,
+     0.9
+    ],
+    "loss": 0.31333,
+    "params": 99784,
+    "ops": 99616,
+    "ms_per_image": 0.0107,
+    "seconds": 1.3,
+    "reused": true
+   }
+  }
+ },
+ "summary": {
+  "sparc-6": {
+   "mean": 0.8871,
+   "sd": 0.007853343237118825,
+   "per_seed": [
+    0.8845,
+    0.883,
+    0.8805,
+    0.887,
+    0.9005
+   ],
+   "loss": 0.3583956,
+   "params": 96288,
+   "ops": 99317,
+   "ms_per_image": 0.4103,
+   "seconds": 49.24,
+   "per_epoch": [
+    0.8106,
+    0.8623999999999999,
+    0.8871
+   ],
+   "acc_per_k_params": 0.9212986041874377,
+   "acc_per_m_ops": 893.2005598235951
+  },
+  "s6-r150": {
+   "mean": 0.8838,
+   "sd": 0.0065916613990707595,
+   "per_seed": [
+    0.8835,
+    0.883,
+    0.8885,
+    0.8735,
+    0.8905
+   ],
+   "loss": 0.3673476,
+   "params": 96292,
+   "ops": 99359,
+   "ms_per_image": 0.56992,
+   "seconds": 68.42,
+   "per_epoch": [
+    0.8080999999999999,
+    0.8642,
+    0.8838
+   ],
+   "acc_per_k_params": 0.9178332571760894,
+   "acc_per_m_ops": 889.5017059350437
+  },
+  "s6-r90": {
+   "mean": 0.8877,
+   "sd": 0.011426941848106149,
+   "per_seed": [
+    0.896,
+    0.888,
+    0.8825,
+    0.8715,
+    0.9005
+   ],
+   "loss": 0.3564622,
+   "params": 96302,
+   "ops": 99388,
+   "ms_per_image": 0.4857,
+   "seconds": 58.3,
+   "per_epoch": [
+    0.815,
+    0.8613,
+    0.8877
+   ],
+   "acc_per_k_params": 0.9217877094972068,
+   "acc_per_m_ops": 893.16617700326
+  },
+  "s6-pull": {
+   "mean": 0.8829,
+   "sd": 0.008042076846188417,
+   "per_seed": [
+    0.895,
+    0.8825,
+    0.8745,
+    0.877,
+    0.8855
+   ],
+   "loss": 0.3620622,
+   "params": 96291,
+   "ops": 99365,
+   "ms_per_image": 0.53856,
+   "seconds": 64.64,
+   "per_epoch": [
+    0.8079,
+    0.8607,
+    0.8829
+   ],
+   "acc_per_k_params": 0.9169081222544164,
+   "acc_per_m_ops": 888.5422432446034
+  },
+  "s6-lateral": {
+   "mean": 0.8805,
+   "sd": 0.012434830115445883,
+   "per_seed": [
+    0.869,
+    0.8765,
+    0.8885,
+    0.8705,
+    0.898
+   ],
+   "loss": 0.3773946,
+   "params": 99448,
+   "ops": 113448,
+   "ms_per_image": 0.54414,
+   "seconds": 65.28,
+   "per_epoch": [
+    0.8109,
+    0.8588,
+    0.8805
+   ],
+   "acc_per_k_params": 0.8853873381063471,
+   "acc_per_m_ops": 776.126507298498
+  },
+  "s6-lat-pull": {
+   "mean": 0.8768,
+   "sd": 0.01202913130695642,
+   "per_seed": [
+    0.8705,
+    0.8655,
+    0.879,
+    0.8725,
+    0.8965
+   ],
+   "loss": 0.38602980000000003,
+   "params": 99450,
+   "ops": 113234,
+   "ms_per_image": 0.49996,
+   "seconds": 60.0,
+   "per_epoch": [
+    0.8096,
+    0.8599,
+    0.8768
+   ],
+   "acc_per_k_params": 0.8816490698843641,
+   "acc_per_m_ops": 774.3257325538267
+  },
+  "mlp-w2": {
+   "mean": 0.8988,
+   "sd": 0.003914715826212672,
+   "per_seed": [
+    0.9005,
+    0.892,
+    0.902,
+    0.8995,
+    0.9
+   ],
+   "loss": 0.313874,
+   "params": 99784,
+   "ops": 99616,
+   "ms_per_image": 0.01072,
+   "seconds": 1.28,
+   "per_epoch": [
+    0.8033,
+    0.8682,
+    0.8988
+   ],
+   "acc_per_k_params": 0.9007456105187205,
+   "acc_per_m_ops": 902.2646964343079
+  }
+ }
+}
