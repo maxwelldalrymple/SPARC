@@ -1,0 +1,428 @@
+"""Benchmark SPARC against basic neural networks, under identical conditions, to track progress.
+
+    .venv/bin/python -m sparc.benchmark                       # everything, 3 seeds, 3 epochs
+    .venv/bin/python -m sparc.benchmark --models logistic,cnn --seeds 1 --epochs 1   # a quick look
+
+Every model gets the same data and the same training budget:
+  * train on the first 40,000 rows of train.csv, test on the last 2,000 (never trained on: the same
+    held-out set SPARC's dashboard uses)
+  * batches of 64, the same shuffled order each epoch (from the seed), the same number of epochs
+  * the baselines use Adam at PyTorch's usual 0.001; SPARC uses its own dataset defaults (sparc.run)
+  * seeds 1, 2, 3 by default, so results are repeatable and later versions are compared like for like
+  * timed fairly: each model trains alone, with the same number of CPU threads, and only the training
+    itself is timed (not testing or saving) - reported as milliseconds per training image
+  * work per image is counted without the clock: multiply-adds (MACs) for the ordinary networks, and for
+    SPARC synaptic operations (SynOps: each spike times the connections it travels down) plus the
+    image's input weights - the way spiking-network papers compare against ordinary ones
+
+Models:
+  logistic     one dense layer, 784 -> 10 (the floor any model should beat)
+  mlp-layout   an ordinary dense relu network with SPARC's exact neuron layout (25, 36, 36, 36, 25 -> 10):
+               same neurons, but no space, no spikes, no physics, fully connected
+  mlp-128      the textbook 784 -> 128 -> 10 network
+  cnn          a small LeNet-style convolutional network (the usual strong baseline for images)
+  sparc-static SPARC's spiking neurons and wiring, frozen in place, no rewiring (what do physics and
+               rewiring add?)
+  sparc        SPARC as it is now (the full model)
+
+Results go to benchmarks/: a report (.md) and the raw numbers (.json) named
+<date>_<time>_benchmark_<label>_runNN, and one row per model and seed appended to benchmarks/history.csv,
+so every version (SPARC-1, SPARC-2, ...) can be compared over time.
+"""
+
+import argparse
+import csv
+import datetime
+import json
+import math
+import os
+import shutil
+import statistics
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+from torch import nn
+
+from .data import DATASETS, NORMS, load_dataset, pixels
+from .recorder import write_index
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "benchmarks"
+HOLDOUT = 2000
+HISTORY_COLUMNS = ["date", "label", "model", "seed", "epochs", "heldout_accuracy", "heldout_loss", "params",
+                   "ops_per_image", "ms_per_image", "seconds", "timing", "threads"]
+BASELINE_LR = 0.001
+LAYOUT = [25, 36, 36, 36, 25]  # SPARC's default layers (5x5, 6x6 x3, 5x5)
+# wide-first layouts: no more neurons than SPARC's 158, but many more of them see the image; the box is narrowed so
+# connections are about as long as in the default layout (mean ~300 units), and the dense twin has the same shape
+WIDE = {"w3": ("10x10,6x6,4x5", "700,1000,1000", [100, 36, 20]), "w2": ("11x11,6x6", "550,1000,1000", [121, 36])}
+
+DESCRIPTIONS = {
+    # peers: the same kind and size of network, the fair competition
+    "mlp-layout": "dense relu net, SPARC's neuron layout (25-36-36-36-25 -> 10)",
+    "snn-standard": "standard spiking net: textbook spiking neurons, SPARC's layout, every connection, no space or physics",
+    # ablations: SPARC with parts switched off, to show what each costs or adds
+    "sparc": "SPARC, full model",
+    "sparc-no-move": "SPARC neurons and rewiring, but the nodes never move",
+    "sparc-no-rewire": "SPARC neurons and movement, but no rewiring",
+    "sparc-static": "SPARC neurons frozen in place, no rewiring",
+    # experiments: SPARC-2 candidates, physics that follows the learning signal
+    "sparc-guided": "SPARC with guided rewiring: grow where the error says (starting at 0), prune the weakest",
+    "sparc-learned": "SPARC with learned movement: the error moves the neurons (collisions and personal space stay)",
+    "sparc-settle": "SPARC with a critical period: rewiring and movement fade; strong links consolidate",
+    "sparc-2": "SPARC with all three: guided rewiring, learned movement, critical period",
+    # SPARC-3: SPARC-2 plus the sweep's winners
+    "sparc-3": "SPARC-3: SPARC-2 + 3x faster conduction (myelin) + answer read from the answer neurons' charge",
+    "sparc-6": "SPARC-6: SPARC-5 with weaker signals (x0.4), so the first layer no longer fires near flat out",
+    "sparc-5": "SPARC-5: SPARC-4 with a softer surrogate gradient (slope 5); pair with --lr-decay cosine",
+    "l4-cos": "SPARC-4 with a cooling learning rate (cosine to zero by the last step)",
+    "l4-long": "SPARC-4 trained 3x longer (9 epochs) with a cooling learning rate",
+    "l4-slope5": "SPARC-4 with a softer surrogate gradient (slope 5 instead of 25)",
+    "l4-scale15": "SPARC-4 with a stronger answer readout (score = charge x 15 instead of 5)",
+    "l4-act0": "SPARC-4 without the keep-neurons-alive rule",
+    "s5-cap": "SPARC-5 whose keep-alive rule also caps every neuron at 100 Hz (no always-on neurons)",
+    "s5-dense": "SPARC-5 starting with 50% of possible connections instead of 20%",
+    "s5-gain": "SPARC-5 with weaker signals (x0.6): the first layer no longer fires near flat out",
+    "s5-gain5": "SPARC-5 with weaker signals (x0.5)",
+    "s5-gain4": "SPARC-5 with weaker signals (x0.4)",
+    "s5-gain3": "SPARC-5 with weaker signals (x0.3)",
+    "sparc-4": "SPARC-4: SPARC-3 in a wide layout, 121-36 (157 neurons, fewer than 158)",
+    "sparc-3-long": "SPARC-3 looking at each image for 120 ms instead of 60",
+    # sweep: SPARC-2 plus one change each (SPARC-3 candidates)
+    "s2-gain": "SPARC-2 with stronger signals (x2.5): neurons fire more, finer spike counts",
+    "s2-voltage": "SPARC-2 reading the answer from the answer neurons' charge, not spike counts",
+    "s2-fast": "SPARC-2 with 3x faster conduction (myelin): shorter delays",
+    "s2-window": "SPARC-2 looking at each image for 120 ms instead of 60",
+    "s2-nodale": "SPARC-2 without Dale's law (a neuron may excite and inhibit)",
+    "s2-dense": "SPARC-2 starting with 50% of possible connections instead of 20%",
+    "s2-reach": "SPARC-2 whose guided growth may make shortcuts to any later layer",
+    # references: not competitors - the floor, and what more size or built-in image knowledge buys
+    "logistic": "one dense layer 784 -> 10 (the floor)",
+    "mlp-128": "dense relu net 784 -> 128 -> 10 (4x the size)",
+    "sparc-3-w3": "SPARC-3, wide first layer: 100-36-20 (156 neurons, fewer than 158)",
+    "mlp-w3": "dense relu net, the same wide layout (100-36-20 -> 10)",
+    "sparc-3-w2": "SPARC-3, wider first layer, two layers: 121-36 (157 neurons)",
+    "mlp-w2": "dense relu net, the same layout (121-36 -> 10)",
+    "snn-w3": "standard spiking net in the wide layout 100-36-20 (the fair peer for SPARC-3-w3)",
+    "snn-w2": "standard spiking net in the layout 121-36 (the fair peer for SPARC-3-w2)",
+    "cnn": "small convolutional net (built-in image knowledge: the ceiling)",
+}
+LEARNING = ["l4-cos", "l4-long", "l4-slope5", "l4-scale15", "l4-act0"]  # how SPARC-4 learns: one change each
+BOTTLENECKS = ["s5-cap", "s5-dense", "s5-gain", "s5-gain5", "s5-gain4", "s5-gain3"]  # SPARC-5 plus one fix each, from the probe of its runs
+TIERS = {
+    "Peers": ["mlp-layout", "snn-standard"],
+    "Ablations": ["sparc", "sparc-no-move", "sparc-no-rewire", "sparc-static"],
+    "Candidates": ["sparc-6", "sparc-5", "sparc-4", "sparc-3", "sparc-3-long", "sparc-2"],
+    "Experiments": ["sparc-guided", "sparc-learned", "sparc-settle"],
+    "Layouts": ["sparc-3-w3", "snn-w3", "mlp-w3", "sparc-3-w2", "snn-w2", "mlp-w2"],
+    "Sweep": ["s2-gain", "s2-voltage", "s2-fast", "s2-window", "s2-nodale", "s2-dense", "s2-reach"],
+    "Learning": ["sparc-4", *LEARNING],
+    "Bottlenecks": ["sparc-5", *BOTTLENECKS],
+    "References": ["logistic", "mlp-128", "cnn"],
+}
+TIER_OF = {m: tier for tier, ms in reversed(TIERS.items()) for m in ms}  # a model listed twice keeps its first tier
+BASELINES = ("logistic", "mlp-layout", "mlp-128", "cnn", "mlp-w3", "mlp-w2")
+SPARC_MODELS = ("snn-standard", "sparc", "sparc-no-move", "sparc-no-rewire", "sparc-static",
+                "sparc-guided", "sparc-learned", "sparc-settle", "sparc-2",
+                "sparc-3", "sparc-3-long", "s2-gain", "s2-voltage", "s2-fast", "s2-window", "s2-nodale", "s2-dense", "s2-reach",
+                "sparc-3-w3", "sparc-3-w2", "snn-w3", "snn-w2", "sparc-4", "sparc-5", "sparc-6", *LEARNING, *BOTTLENECKS)
+# how each spiking model is run (sparc.run --dataset plus these)
+# the standard spiking net: textbook neurons, every connection, no space or physics
+SNN = ["--neuron", "spiking", "--density", "1", "--falloff", "0", "--motion", "random", "--speed", "0",
+        "--growth", "0", "--no-prune"]
+SPARC_FLAGS = {
+    "sparc": [],
+    "sparc-no-move": ["--motion", "random", "--speed", "0"],
+    "sparc-no-rewire": ["--growth", "0", "--no-prune"],
+    "sparc-static": ["--motion", "random", "--speed", "0", "--growth", "0", "--no-prune"],
+    "sparc-guided": ["--rewire", "guided"],
+    "sparc-learned": ["--move", "learned"],
+    "sparc-settle": ["--settle"],
+    "sparc-2": ["--rewire", "guided", "--move", "learned", "--settle"],
+    "sparc-3": ["--rewire", "guided", "--move", "learned", "--settle", "--conduction-speed", "300", "--readout", "voltage"],
+    "sparc-3-long": ["--rewire", "guided", "--move", "learned", "--settle", "--conduction-speed", "300",
+                     "--readout", "voltage", "--ticks", "120"],
+    **{k: ["--rewire", "guided", "--move", "learned", "--settle", *extra] for k, extra in {
+        "s2-gain": ["--gain", "2.5"], "s2-voltage": ["--readout", "voltage"], "s2-fast": ["--conduction-speed", "300"],
+        "s2-window": ["--ticks", "120"], "s2-nodale": ["--no-dale"], "s2-dense": ["--density", "0.5"],
+        "s2-reach": ["--layer-reach", "9"]}.items()},
+    "sparc-4": ["--rewire", "guided", "--move", "learned", "--settle", "--conduction-speed", "300", "--readout",
+                "voltage", "--layers", WIDE["w2"][0], "--bounds", WIDE["w2"][1]],
+    **{f"sparc-3-{k}": ["--rewire", "guided", "--move", "learned", "--settle", "--conduction-speed", "300",
+                         "--readout", "voltage", "--layers", layers, "--bounds", box] for k, (layers, box, _) in WIDE.items()},
+    **{k: ["--rewire", "guided", "--move", "learned", "--settle", "--conduction-speed", "300", "--readout", "voltage",
+           "--layers", WIDE["w2"][0], "--bounds", WIDE["w2"][1], *extra] for k, extra in {"l4-cos": ["--lr-decay", "cosine"], "l4-long": ["--lr-decay", "cosine", "--epochs", "9"], "l4-slope5": ["--slope", "5"], "sparc-5": ["--slope", "5"], "sparc-6": ["--slope", "5", "--gain", "0.4"], "l4-scale15": ["--readout-scale", "15"], "l4-act0": ["--activity", "0"],
+        "s5-cap": ["--slope", "5", "--max-rate", "100"], "s5-dense": ["--slope", "5", "--density", "0.5"],
+        "s5-gain": ["--slope", "5", "--gain", "0.6"], "s5-gain5": ["--slope", "5", "--gain", "0.5"],
+        "s5-gain4": ["--slope", "5", "--gain", "0.4"], "s5-gain3": ["--slope", "5", "--gain", "0.3"]}.items()},
+    "snn-standard": SNN,
+    **{f"snn-{k}": [*SNN, "--layers", layers, "--bounds", box] for k, (layers, box, _) in WIDE.items()},
+}
+
+
+def baseline(name: str, classes: int = 10) -> nn.Module:
+    if name == "logistic":
+        return nn.Linear(784, classes)
+    if name == "mlp-layout" or name in ("mlp-w3", "mlp-w2"):
+        sizes = [784, *(LAYOUT if name == "mlp-layout" else WIDE[name[4:]][2])]
+        layers = []
+        for a, b in zip(sizes, sizes[1:]):
+            layers += [nn.Linear(a, b), nn.ReLU()]
+        return nn.Sequential(*layers, nn.Linear(sizes[-1], classes))
+    if name == "mlp-128":
+        return nn.Sequential(nn.Linear(784, 128), nn.ReLU(), nn.Linear(128, classes))
+    if name == "cnn":
+        return nn.Sequential(
+            nn.Unflatten(1, (1, 28, 28)),
+            nn.Conv2d(1, 8, 5), nn.ReLU(), nn.MaxPool2d(2),  # 28 -> 24 -> 12
+            nn.Conv2d(8, 16, 5), nn.ReLU(), nn.MaxPool2d(2),  # 12 -> 8 -> 4
+            nn.Flatten(), nn.Linear(16 * 4 * 4, 64), nn.ReLU(), nn.Linear(64, classes),
+        )
+    raise ValueError(name)
+
+
+def count_macs(model: nn.Module) -> int:
+    """Multiply-adds for one image: every dense layer's in x out, every convolution's outputs x kernel size."""
+    macs = 0
+
+    def hook(module, inputs, output):
+        nonlocal macs
+        if isinstance(module, nn.Linear):
+            macs += module.in_features * module.out_features
+        elif isinstance(module, nn.Conv2d):
+            k = module.kernel_size[0] * module.kernel_size[1] * module.in_channels // module.groups
+            macs += output[0].numel() * k
+
+    handles = [m.register_forward_hook(hook) for m in model.modules() if isinstance(m, (nn.Linear, nn.Conv2d))]
+    with torch.no_grad():
+        model(torch.zeros(1, 784))
+    for h in handles:
+        h.remove()
+    return macs
+
+
+def train_baseline(name, seed, epochs, batch, images, labels, norm="centre", lr_decay="none"):
+    """Train one baseline exactly like sparc.run --dataset feeds SPARC; held-out accuracy after each epoch."""
+    torch.manual_seed(seed)
+    model = baseline(name, int(labels.max()) + 1)
+    ops = count_macs(model)
+    opt = torch.optim.Adam(model.parameters(), lr=BASELINE_LR)
+    pool = len(images) - HOLDOUT
+    total, step = epochs * -(-pool // batch), 0
+    x_all = torch.from_numpy(pixels(images, pool, norm))
+    y_all = torch.tensor(labels.astype(np.int64))
+    x_val, y_val = x_all[pool:], y_all[pool:]
+    shuffle = np.random.default_rng(seed + 7)  # the same order sparc.run uses for this seed
+    per_epoch = []
+    train_seconds, seen = 0.0, 0
+    for _ in range(epochs):
+        order = torch.as_tensor(shuffle.permutation(pool))
+        model.train()
+        start = time.perf_counter()  # only the training is timed, not the testing below
+        for b in range(0, pool, batch):
+            rows = order[b:b + batch]
+            if lr_decay == "cosine":  # the same schedule sparc.run --lr-decay cosine uses
+                opt.param_groups[0]["lr"] = BASELINE_LR * 0.5 * (1 + math.cos(math.pi * step / total))
+            step += 1
+            opt.zero_grad()
+            nn.functional.cross_entropy(model(x_all[rows]), y_all[rows]).backward()
+            opt.step()
+            seen += len(rows)
+        train_seconds += time.perf_counter() - start
+        model.eval()
+        with torch.no_grad():
+            logits = model(x_val)
+        per_epoch.append(round((logits.argmax(1) == y_val).float().mean().item(), 5))
+    return {
+        "accuracy": per_epoch[-1], "per_epoch": per_epoch,
+        "loss": round(nn.functional.cross_entropy(logits, y_val).item(), 5),
+        "params": sum(p.numel() for p in model.parameters()),
+        "ops": ops, "ms_per_image": round(train_seconds / seen * 1000, 4), "seconds": round(train_seconds, 1),
+    }
+
+
+def start_sparc(name, seed, epochs, batch, threads, data="mnist", norm="centre", lr_decay="none"):
+    """Launch one SPARC run in the background (sparc.run --dataset); read it back with finish_sparc."""
+    run_name = f"bench-{name}-s{seed}" if data == "mnist" else f"bench-{data}-{name}-s{seed}"
+    if lr_decay != "none":
+        run_name = run_name.replace("bench-", f"bench-{lr_decay}-", 1)
+    if norm != "centre":  # the default; other input modes get their own run folders
+        run_name = run_name.replace("bench-", f"bench-{norm}norm-", 1)
+    args = [sys.executable, "-m", "sparc.run", "--dataset", "--epochs", str(epochs), "--batch", str(batch),
+            "--holdout", str(HOLDOUT), "--seed", str(seed), "--name", run_name, "--data", data, "--norm", norm, "--lr-decay", lr_decay]
+    args += SPARC_FLAGS[name]
+    env = {**os.environ, "OMP_NUM_THREADS": str(threads)}
+    proc = subprocess.Popen(args, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    return {"name": name, "seed": seed, "run": run_name, "proc": proc, "start": time.perf_counter()}
+
+
+def finish_sparc(job, keep):
+    out, _ = job["proc"].communicate()
+    if job["proc"].returncode != 0:
+        raise RuntimeError(f"{job['run']} failed:\n{out}")
+    seconds = time.perf_counter() - job["start"]
+    run_dir = ROOT / "runs" / job["run"]
+    m = json.loads((run_dir / "manifest.json").read_text())
+    t = m["training"]
+    v = t["validation"]
+    epoch = t["dataset"]["epoch"]
+    # held-out accuracy at the end of each epoch: the latest test at or before the frame where it ends
+    per_epoch = []
+    for e in range(1, t["dataset"]["epochs"] + 1):
+        end = next(f for f, value in enumerate(epoch) if value >= e - 1e-9)
+        per_epoch.append([a for f, a in zip(v["frames"], v["accuracy"]) if f <= end][-1])
+    nodes = m["nodes"]
+    first = m["layers"][0]["rows"] * m["layers"][0]["cols"]
+    # learned numbers: connection weights (at the end), biases, thresholds, the image's input weights
+    params = m["edge_counts"][-1] + 2 * nodes + 784 * first
+    # work per image at the end of training: synaptic operations on the held-out images, plus the image's
+    # input weights (784 x first layer multiply-adds, done once per image)
+    ops = round(v["synops_per_image"][-1] + 784 * first)
+    if not keep:
+        shutil.rmtree(run_dir)
+        write_index(run_dir.parent)
+    return {
+        "accuracy": v["accuracy"][-1], "per_epoch": per_epoch, "loss": v["loss"][-1],
+        "params": params, "ops": ops, "ms_per_image": round(t["train_seconds"] / t["train_images"] * 1000, 4),
+        "seconds": round(t["train_seconds"], 1), "wall_seconds": round(seconds, 1),
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Benchmark SPARC against basic neural networks")
+    parser.add_argument("--models", default=",".join(DESCRIPTIONS), help="comma-separated, from: " + ", ".join(DESCRIPTIONS))
+    parser.add_argument("--seeds", default="1,2,3")
+    parser.add_argument("--data", choices=list(DATASETS), default="mnist", help="which images every model learns")
+    parser.add_argument("--norm", choices=list(NORMS), default="centre", help="input scaling for every model")
+    parser.add_argument("--lr-decay", choices=["none", "cosine"], default="none",
+                        help="learning-rate schedule for every model (SPARC and the baselines alike)")
+    parser.add_argument("--epochs", type=int, default=3)
+    parser.add_argument("--batch", type=int, default=64)
+    parser.add_argument("--label", default="SPARC-1", help="the SPARC version being benchmarked (saved with the results)")
+    parser.add_argument("--threads", type=int, default=4, help="CPU threads every model gets (the same for all)")
+    parser.add_argument("--parallel", action="store_true",
+                        help="run the SPARC models side by side: much faster, but their times are no longer fair")
+    parser.add_argument("--keep-runs", action="store_true", help="keep the SPARC runs in runs/ to watch in the viewer")
+    parser.add_argument("--reuse", help="an earlier benchmark's .json: models it measured under the same conditions "
+                                        "(seeds, epochs, batch, threads, each alone) are taken from it, not rerun")
+    args = parser.parse_args()
+    models = [m.strip() for m in args.models.split(",") if m.strip()]
+    for m in models:
+        if m not in DESCRIPTIONS:
+            raise SystemExit(f"unknown model {m!r}; choose from {', '.join(DESCRIPTIONS)}")
+    seeds = [int(s) for s in args.seeds.split(",")]
+
+    images, labels = load_dataset(args.data)
+    torch.set_num_threads(args.threads)
+    started = datetime.datetime.now()
+    results = {m: {} for m in models}
+    if args.reuse:
+        old = json.loads(Path(args.reuse).read_text())
+        same = (old["epochs"] == args.epochs and old["batch"] == args.batch and old["seeds"] == seeds
+                and old.get("data", "mnist") == args.data and old.get("norm", "none") == args.norm and old.get("lr_decay", "none") == args.lr_decay and old.get("threads") == args.threads and old.get("timing") == "each model alone")
+        if not same:
+            raise SystemExit("--reuse: that benchmark ran under different conditions")
+        for m in models:
+            if m in old["results"]:
+                results[m] = {int(s): {**r, "reused": True} for s, r in old["results"][m].items()}
+                print(f"{m:15s} reused from {Path(args.reuse).name}", flush=True)
+    todo = lambda m: not results[m]
+    sparc_runs = [(m, s) for m in models if m in SPARC_MODELS and todo(m) for s in seeds]
+    # fair timing: one model at a time. --parallel starts every SPARC run at once instead (fast, unfair times)
+    jobs = [start_sparc(m, s, args.epochs, args.batch, args.threads, args.data, args.norm, args.lr_decay) for m, s in sparc_runs] if args.parallel else []
+    for m in models:
+        if m in BASELINES and todo(m):
+            for s in seeds:
+                results[m][s] = train_baseline(m, s, args.epochs, args.batch, images, labels, args.norm, args.lr_decay)
+                print(f"{m:12s} seed {s}: held-out {results[m][s]['accuracy']:.1%} ({results[m][s]['seconds']}s)", flush=True)
+    for m, s in sparc_runs:
+        job = jobs.pop(0) if args.parallel else start_sparc(m, s, args.epochs, args.batch, args.threads, args.data, args.norm, args.lr_decay)
+        results[m][s] = r = finish_sparc(job, args.keep_runs)
+        print(f"{m:12s} seed {s}: held-out {r['accuracy']:.1%} ({r['seconds']}s training)", flush=True)
+
+    write_results(results, models, seeds, args, started)
+
+
+def write_results(results, models, seeds, args, started):
+    OUT.mkdir(exist_ok=True)
+    stamp = started.strftime("%Y-%m-%d_%H%M")
+    label = args.label.lower().replace(" ", "-")
+    n = 1
+    while (OUT / f"{stamp}_benchmark_{label}_run{n:02d}.md").exists():
+        n += 1
+    base = OUT / f"{stamp}_benchmark_{label}_run{n:02d}"
+
+    summary = {}
+    for m in models:
+        accs = [results[m][s]["accuracy"] for s in seeds]
+        summary[m] = {
+            "mean": statistics.mean(accs), "sd": statistics.stdev(accs) if len(accs) > 1 else 0.0,
+            "per_seed": accs, "loss": statistics.mean(results[m][s]["loss"] for s in seeds),
+            "params": round(statistics.mean(results[m][s]["params"] for s in seeds)),
+            "ops": round(statistics.mean(results[m][s]["ops"] for s in seeds)),
+            "ms_per_image": statistics.mean(results[m][s]["ms_per_image"] for s in seeds),
+            "seconds": statistics.mean(results[m][s]["seconds"] for s in seeds),
+            "per_epoch": [statistics.mean(results[m][s]["per_epoch"][e] for s in seeds) for e in range(args.epochs)],
+        }
+    for s in summary.values():  # efficiency: accuracy points per 1,000 learned numbers and per million operations
+        s["acc_per_k_params"] = s["mean"] * 100 / (s["params"] / 1000)
+        s["acc_per_m_ops"] = s["mean"] * 100 / (s["ops"] / 1e6)
+    base.with_suffix(".json").write_text(json.dumps({
+        "label": args.label, "data": args.data, "norm": args.norm, "lr_decay": args.lr_decay, "date": started.isoformat(timespec="minutes"), "epochs": args.epochs,
+        "batch": args.batch, "seeds": seeds, "holdout": HOLDOUT, "baseline_lr": BASELINE_LR,
+        "threads": args.threads, "timing": "side by side (not fair)" if args.parallel else "each model alone",
+        "tiers": {tier: [m for m in ms if m in models] for tier, ms in TIERS.items()},
+        "results": {m: {str(s): r for s, r in results[m].items()} for m in models}, "summary": summary,
+    }, indent=1))
+
+    pct = lambda v: f"{v * 100:.1f}%"
+    lines = [
+        f"# Benchmark: {args.label} vs basic networks ({started:%Y-%m-%d %H:%M})", "",
+        f"Same data for every model: trained on 40,000 MNIST images, tested on {HOLDOUT:,} held-out images it never "
+        f"trained on. Batches of {args.batch}, {args.epochs} epochs, seeds {', '.join(map(str, seeds))}. Baselines: "
+        f"Adam {BASELINE_LR}. SPARC: its dataset defaults. Accuracy = held-out accuracy at the end (mean ± sd over seeds).",
+        f"Timing: {'side by side, so times are NOT comparable' if args.parallel else 'each model alone'}, {args.threads} CPU "
+        f"threads, training only. Operations per image: multiply-adds (ordinary nets) or synaptic operations + input "
+        f"weights (SPARC).",
+        "", "| Model | What it is | Held-out accuracy | Per seed | Held-out loss | Learned numbers | Operations / image "
+        "| ms / training image | Acc. per 1k learned | Acc. per 1M ops |",
+        "|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for m in sorted(models, key=lambda k: -summary[k]["mean"]):
+        s = summary[m]
+        lines.append(f"| {args.label if m == 'sparc' else m} | {DESCRIPTIONS[m]} | **{pct(s['mean'])}** ± {s['sd'] * 100:.1f} | "
+                     f"{' / '.join(pct(a) for a in s['per_seed'])} | {s['loss']:.3f} | {s['params']:,} | {s['ops']:,} | "
+                     f"{s['ms_per_image']:.3f} | {s['acc_per_k_params']:.2f} | {s['acc_per_m_ops']:,.0f} |")
+    lines += ["", "Held-out accuracy after each epoch (mean over seeds):", "",
+              "| Model | " + " | ".join(f"Epoch {e + 1}" for e in range(args.epochs)) + " |",
+              "|---|" + "---|" * args.epochs]
+    for m in sorted(models, key=lambda k: -summary[k]["mean"]):
+        lines.append(f"| {args.label if m == 'sparc' else m} | " + " | ".join(pct(a) for a in summary[m]["per_epoch"]) + " |")
+    base.with_suffix(".md").write_text("\n".join(lines) + "\n")
+
+    history = OUT / "history.csv"
+    rows = list(csv.DictReader(history.open())) if history.exists() else []  # older rows keep blanks for new columns
+    for m in models:
+        for s in seeds:
+            r = results[m][s]
+            if r.get("reused"):
+                continue  # already in the history from the run that measured it
+            rows.append({"date": started.isoformat(timespec="minutes"), "label": args.label, "model": m, "seed": s,
+                         "epochs": args.epochs, "heldout_accuracy": r["accuracy"], "heldout_loss": r["loss"],
+                         "params": r["params"], "ops_per_image": r["ops"], "ms_per_image": r["ms_per_image"],
+                         "seconds": r["seconds"], "timing": "side by side" if args.parallel else "alone",
+                         "threads": args.threads})
+    with history.open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=HISTORY_COLUMNS, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(rows)
+    print(f"\nreport: {base.with_suffix('.md')}")
+    print("\n".join(lines[6:8 + len(models)]))
+
+
+if __name__ == "__main__":
+    main()

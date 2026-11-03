@@ -1,0 +1,200 @@
+"""Lifelike neurons: an adaptive leaky integrate-and-fire (ALIF) model with real-neuron behaviour.
+
+One tick = 1 ms. Each neuron, each tick:
+  * Conduction delay: a spike reaches each target 1 + round(distance / CONDUCTION_SPEED) ms after it
+    was fired (capped at MAX_DELAY), so far-away neurons hear it later. Delays follow the current
+    positions, so the physics changes the timing as well as the strength.
+  * Synaptic current: arriving spikes add weight x falloff(distance) x SYN_GAIN to a current that
+    fades by SYN_DECAY each ms (time constant TAU_SYN).
+  * Membrane: V leaks toward rest (V_REST, time constant TAU_MEM) and is pushed by the synaptic
+    current plus a constant drive (its bias, and for the first layer the image):
+        V <- V_REST + MEM_DECAY * (V - V_REST) + I_syn + drive
+  * Threshold: each neuron's own learned threshold plus its adaptation a. Every spike raises a by
+    ADAPT_STEP mV, and a decays back with time constant TAU_ADAPT, so steady input fires fast at
+    first and then slows (spike-frequency adaptation).
+  * Action potential: at V >= threshold the neuron fires (all or none; shown as V_PEAK), then V drops to
+    V_RESET, below rest (the after-hyperpolarisation, "after-dip").
+  * Refractory: for REFRACTORY ms after a spike the neuron is held at V_RESET and can't fire
+    (absolute refractory period); the after-dip and raised threshold make it harder to fire for a
+    while after that (relative refractory period).
+  * Dale's law: each neuron is excitatory or inhibitory for life (about 80 / 20, like the cortex),
+    and all its outgoing connections share that sign: effective weight = sign(source) x abs(weight).
+    Output neurons are excitatory. The image's input weights (pixels aren't neurons) are unsigned.
+
+The answer: the output neuron that fires most during the WINDOW ms wins (cross-entropy on counts).
+Learning: surrogate gradient (fast sigmoid of (V - threshold) in units of the 15 mV threshold gap);
+reset and refractory bookkeeping are kept out of the gradient, as in snnTorch. Learned: weights, biases,
+input weights and each neuron's base threshold.
+"""
+
+import math
+
+import torch
+
+from .model import FALLOFF_SCALE, falloff
+from .network import MNIST_PIXELS, Network, init_bounds
+from .spiking import spike_fn
+
+WINDOW = 60  # ms (ticks) per look at the image
+V_REST = -70.0
+V_RESET = -75.0  # after-hyperpolarisation
+V_PEAK = 30.0  # shown on the tick a neuron fires
+THRESHOLD = -55.0  # starting base threshold
+THRESHOLD_RANGE = (-65.0, -40.0)  # learned thresholds stay in a believable range
+TAU_MEM = 20.0
+TAU_SYN = 5.0
+TAU_ADAPT = 100.0
+ADAPT_STEP = 2.0  # mV the threshold rises per spike
+REFRACTORY = 2  # ms
+CONDUCTION_SPEED = 100.0  # space units per ms
+MAX_DELAY = 20  # ms
+SYN_GAIN = 15.0  # mV of synaptic current per unit of effective weight per spike (calibrated: 10-50 Hz)
+DRIVE_GAIN = 150.0  # steady mV above rest per unit of constant drive (bias, image), before leak
+INHIBITORY_FRACTION = 0.2
+VOLTAGE_SCALE = 5.0  # voltage readout: average charge (0 = rest, 1 = threshold) x this = the answer's score
+
+MEM_DECAY = math.exp(-1 / TAU_MEM)
+SYN_DECAY = math.exp(-1 / TAU_SYN)
+ADAPT_DECAY = math.exp(-1 / TAU_ADAPT)
+GAP = THRESHOLD - V_REST  # 15 mV: the surrogate gradient's unit
+
+
+def conduction_delays(net: Network, speed: float = CONDUCTION_SPEED) -> torch.Tensor:
+    """(E,) ms for a spike to travel each connection: 1 + round(distance / speed), at most MAX_DELAY."""
+    length = (net.positions[net.edge_dst] - net.positions[net.edge_src]).norm(dim=1).detach()
+    return (1 + torch.round(length / speed)).long().clamp(1, MAX_DELAY)
+
+
+
+def tick(v, i_syn, incoming, adapt, refractory, drive, threshold, reset_v, peak_v, refractory_full, outputs,
+          read_voltage: bool, trace: bool = True):
+    """One ms for every neuron: synaptic current, leak, refractory hold, spike, after-dip, threshold adaptation.
+    Returns the new state, the spikes, what the viewer shows (charge, voltage: the batch's first image only, the
+    one the viewer plays; None when trace is off, which saves time on steps nobody records) and the answer
+    neurons' charge."""
+    i_syn = SYN_DECAY * i_syn + incoming
+    resting = refractory > 0
+    v_next = V_REST + MEM_DECAY * (v - V_REST) + i_syn + drive
+    v = torch.where(resting, reset_v, v_next)
+    level = threshold + adapt
+    # voltage readout: how close each answer neuron is to firing, every tick (in the gradient)
+    out_charge = (v[:, outputs] - V_REST) / GAP if read_voltage else None
+    s = spike_fn((v - level) / GAP) * (~resting).to(v.dtype)
+    fired = s.detach() > 0
+    charge = shown = None
+    if trace:
+        charge = ((v[:1] - V_REST) / (level[:1] - V_REST)).clamp(0, 1).detach()
+        shown = torch.where(fired[:1], peak_v[:1], v[:1]).detach()
+    # after a spike: after-dip, refractory period, threshold adapts (all outside the gradient)
+    v = torch.where(fired, reset_v, v)
+    refractory = torch.where(fired, refractory_full, (refractory - 1).clamp_min(0))
+    adapt = ADAPT_DECAY * adapt + ADAPT_STEP * s.detach()
+    return v, i_syn, adapt, refractory, s, charge, shown, out_charge
+
+class RealisticModel:
+    def __init__(self, net: Network, input_size: int = MNIST_PIXELS, window: int = WINDOW,
+                 falloff_scale: float | None = FALLOFF_SCALE, seed: int = 0, dale: bool = True,
+                 gain: float = 1.0, readout: str = "spikes", conduction_speed: float = CONDUCTION_SPEED):
+        self.net = net
+        # experiments: gain scales every signal (synaptic and drive: higher firing rates); readout "voltage" reads the
+        # answer from how charged each answer neuron gets on average instead of its spike count; conduction_speed sets
+        # how fast spikes travel (myelination: faster means shorter delays)
+        self.gain = gain
+        self.readout = readout
+        self.conduction_speed = conduction_speed
+        self.edgewise = False  # route spikes connection by connection (the original, slower way; tests compare)
+        self.ticks = window
+        self.falloff_scale = falloff_scale
+        self.first = torch.nonzero(net.node_layer == 0).flatten()
+        self.outputs = torch.nonzero(net.pinned).flatten()
+        if len(self.outputs) == 0:
+            self.outputs = torch.nonzero(net.node_layer == net.node_layer.max()).flatten()
+        gen = torch.Generator().manual_seed(seed + 2)
+        bound = init_bounds(torch.tensor(input_size))
+        self.w_in = (torch.rand(input_size, len(self.first), generator=gen) * 2 - 1) * bound
+        self.threshold = torch.full((net.num_nodes,), THRESHOLD)
+        # Dale's law: +1 excitatory, -1 inhibitory, fixed for life (outputs excitatory)
+        self.sign = torch.ones(net.num_nodes)
+        if dale:
+            inhibitory = torch.rand(net.num_nodes, generator=gen) < INHIBITORY_FRACTION
+            self.sign[inhibitory & ~net.pinned] = -1.0
+        self.dale = dale
+        self.trace = True  # keep what the viewer shows (charge, voltage); run.py turns it off on unrecorded steps
+        self.last_spikes = None  # (ticks, batch, N)
+        self.last_charge = None  # (ticks, 1, N) first image only: (V - rest) / (threshold - rest), 0..1
+        self.last_voltage = None  # (ticks, 1, N) first image only: mV, V_PEAK on spike ticks
+
+    def effective_weights(self) -> torch.Tensor:
+        net = self.net
+        length = (net.positions[net.edge_dst] - net.positions[net.edge_src]).norm(dim=1)
+        if not getattr(self, "learn_positions", False):  # learned movement: the error reaches the positions
+            length = length.detach()
+        w = net.weights.abs() * self.sign[net.edge_src] if self.dale else net.weights
+        return w * falloff(length, self.falloff_scale)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """x: (batch, input_size) pixels 0..1. Returns spike counts per output (batch, outputs)."""
+        net = self.net
+        batch, n = x.shape[0], net.num_nodes
+        dtype = x.dtype
+        drive = torch.zeros(batch, n, dtype=dtype)
+        drive[:, self.first] = x @ self.w_in.to(dtype)
+        drive = (drive + net.biases.to(dtype)) * DRIVE_GAIN * self.gain * (1 - MEM_DECAY)  # mV per ms
+        eff = (self.effective_weights() * SYN_GAIN * self.gain).to(dtype)
+        delay = conduction_delays(net, self.conduction_speed)
+        threshold = self.threshold.to(dtype)
+        src, dst = net.edge_src, net.edge_dst
+        # Spikes reach each target (its connection's delay) ms later. Connections with the same delay are gathered
+        # into one N x N matrix, so the current arriving each tick is a few matrix multiplies (fast both ways);
+        # edgewise (for tests) routes every connection one by one instead, the original way
+        groups = []
+        if not self.edgewise:
+            for d in delay.unique().tolist():
+                m = delay == d
+                groups.append((d, torch.zeros(n, n, dtype=dtype).index_put((src[m], dst[m]), eff[m], accumulate=True)))
+        reset_v = torch.full((batch, n), V_RESET, dtype=dtype)  # made once, not every tick
+        peak_v = torch.full((batch, n), V_PEAK, dtype=dtype)
+        refractory_full = torch.full((batch, n), REFRACTORY, dtype=torch.long)
+
+        v = torch.full((batch, n), V_REST, dtype=dtype)
+        i_syn = torch.zeros(batch, n, dtype=dtype)
+        adapt = torch.zeros(batch, n, dtype=dtype)
+        refractory = torch.zeros(batch, n, dtype=torch.long)
+        history = [torch.zeros(batch, n, dtype=dtype) for _ in range(MAX_DELAY + 1)]  # history[-d] = d ms ago
+        spikes, charge, voltage = [], [], []
+        out_charge = []
+        for _ in range(self.ticks):
+            # spikes arriving now, each from (its connection's delay) ms ago
+            if self.edgewise:
+                past = torch.stack(history[-MAX_DELAY:])  # (MAX_DELAY, batch, n); index MAX_DELAY - d = d ms ago
+                arriving = past[MAX_DELAY - delay, :, src].transpose(0, 1)  # (batch, E)
+                incoming = torch.zeros_like(i_syn).index_add(1, dst, arriving * eff)
+            else:
+                incoming = torch.zeros_like(i_syn)
+                for d, w in groups:
+                    incoming = incoming + history[-d] @ w
+            v, i_syn, adapt, refractory, s, c, shown, oc = tick(
+                v, i_syn, incoming, adapt, refractory, drive, threshold, reset_v, peak_v, refractory_full,
+                self.outputs, self.readout == "voltage", self.trace)
+            if oc is not None:
+                out_charge.append(oc)
+            if self.trace:
+                charge.append(c)
+                voltage.append(shown)
+            history.append(s)
+            history.pop(0)
+            spikes.append(s)
+        spikes = torch.stack(spikes)
+        self.rates = spikes.mean(dim=0)  # (batch, N) spikes per tick, still in the gradient (for the activity rule)
+        self.last_spikes = spikes.detach()
+        self.last_charge = torch.stack(charge) if self.trace else None
+        self.last_voltage = torch.stack(voltage) if self.trace else None
+        if self.readout == "voltage":
+            return VOLTAGE_SCALE * torch.stack(out_charge).mean(dim=0)
+        return spikes.sum(dim=0)[:, self.outputs]
+
+    def parameters(self):
+        return [self.net.weights, self.net.biases, self.w_in, self.threshold]
+
+    def after_step(self):
+        self.threshold = self.threshold.detach().clamp(*THRESHOLD_RANGE)

@@ -1,0 +1,475 @@
+"""Build a network, move it for a number of frames, and record the run for the viewer.
+
+    .venv/bin/python -m sparc.run --frames 600                      (real physics: momentum + collisions)
+    .venv/bin/python -m sparc.run --motion resultant --frames 600 --name resultant
+    .venv/bin/python -m sparc.run --motion random --frames 600 --name random-drift
+    .venv/bin/python -m sparc.run --dataset --epochs 3 --name mnist        (learn the whole training set)
+"""
+
+import argparse
+import math
+import secrets
+import time
+
+import numpy as np
+import torch
+
+from .data import DATASETS, NORMS, load_dataset, num_classes, pixels
+from .model import FALLOFF_SCALE, LOSSES, OPTIMIZERS, SignalModel, Trainer
+from .realistic import V_PEAK, V_RESET, V_REST, RealisticModel
+from .realistic import WINDOW as REALISTIC_WINDOW
+from .spiking import TICKS as SPIKE_TICKS
+from . import realistic, spiking
+from .spiking import SpikingModel
+from .motion import RandomDrift
+from .network import LayerSpec, SpaceSpec, build_network, default_layers
+from .dynamics import DEFAULT_DRAG, DEFAULT_REPULSION, DEFAULT_RESTITUTION, MAX_RADIUS, DynamicsMotion
+from .physics import MIN_MASS, OUTPUT_MASS, ResultantMotion
+from .plasticity import GROWTH_RATE, StructuralPlasticity, activity, settle_scale
+from .recorder import RunRecorder
+
+
+MODEL = "SPARC-1"  # Spatial Physics-driven Adaptive-spiking Rewiring Circuit, the current model version
+
+
+def parse_layers(text: str) -> list[LayerSpec]:
+    """'5x5,6x6,6x6,5x5' -> layers; first and last are exposed, the rest hidden.
+    Prefix e (exposed) or h (hidden) to choose each one: 'e5x5,e4x4,h6x6,e5x5'."""
+    parts = [p.strip() for p in text.split(",")]
+    last = len(parts) - 1
+    layers = []
+    for i, part in enumerate(parts):
+        kind = {"e": "exposed", "h": "hidden"}.get(part[0].lower())
+        rows, cols = (part[1:] if kind else part).lower().split("x")
+        kind = kind or ("exposed" if i in (0, last) else "hidden")
+        layers.append(LayerSpec(int(rows), int(cols), kind))
+    return layers
+
+
+def parse_xyz(text: str) -> tuple[float, float, float]:
+    """'1000' or '1000,800,1000' -> (x, y, z)."""
+    values = [float(v) for v in text.split(",")]
+    return tuple(values * 3) if len(values) == 1 else tuple(values)
+
+
+QUICK_CHECK = 500  # held-out images used by the checks between epoch ends
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Record a moving 3D network")
+    parser.add_argument("--motion", choices=["dynamics", "resultant", "random"], default="dynamics",
+                        help="dynamics: momentum, drag and exact collisions; resultant: move by force/mass "
+                             "each frame, no momentum; random: drift")
+    parser.add_argument("--restitution", type=float, default=DEFAULT_RESTITUTION,
+                        help="dynamics: bounciness e, 0 (no bounce) to 1 (perfectly elastic)")
+    parser.add_argument("--drag", type=float, default=DEFAULT_DRAG, help="dynamics: velocity lost per frame")
+    parser.add_argument("--no-collisions", action="store_true", help="dynamics: nodes pass through each other")
+    parser.add_argument("--repulsion", type=float, default=DEFAULT_REPULSION,
+                        help="dynamics: personal space - how hard every pair of nodes pushes apart (0 = off)")
+    parser.add_argument("--density", type=float, default=0.2,
+                        help="starting wiring: fraction of possible connections, nearer ones likelier (1 = fully connected)")
+    parser.add_argument("--growth", type=float, default=GROWTH_RATE,
+                        help="rewiring: how readily firing neurons grow new connections (0 = never)")
+    parser.add_argument("--no-prune", action="store_true", help="rewiring: never remove unused connections")
+    # SPARC-2 experiments: physics that follows the learning signal
+    parser.add_argument("--rewire", choices=["usage", "guided"], default="usage",
+                        help="usage: grow at random from firing neurons, prune little-used links (SPARC-1); guided: grow "
+                             "where the error says a link would help (starting at weight 0), prune the weakest")
+    parser.add_argument("--move", choices=["weights", "learned"], default="weights",
+                        help="weights: nodes pulled by their connection weights (SPARC-1); learned: the error moves the "
+                             "nodes (through distance-dependent signal strength); collisions and personal space stay")
+    parser.add_argument("--readout", choices=["spikes", "voltage"], default="spikes",
+                        help="lifelike: read the answer from spike counts (most spikes wins) or the answer neurons' charge")
+    parser.add_argument("--gain", type=float, default=1.0, help="lifelike: scale every signal (higher = more firing)")
+    parser.add_argument("--conduction-speed", type=float, default=100.0,
+                        help="lifelike: spike travel speed, space units per ms (faster = shorter delays, like myelin)")
+    parser.add_argument("--layer-reach", type=int, default=1,
+                        help="guided rewiring: how many layers ahead a new connection may reach (shortcuts)")
+    parser.add_argument("--settle", action="store_true",
+                        help="critical period: rewiring and movement start strong and fade; strong links consolidate")
+    parser.add_argument("--mode", choices=["mass", "unit"], default="mass",
+                        help="resultant motion: force / mass (default), or a fixed unit per frame ignoring mass")
+    parser.add_argument("--unit", type=float, default=1.0,
+                        help="space units moved per frame (mass mode: by the average node at the start)")
+    parser.add_argument("--outputs", type=int,
+                        help="pinned answer row at the right wall, one per class (default: the data set's classes); "
+                             "0 for none")
+    parser.add_argument("--data", choices=list(DATASETS), default="mnist",
+                        help="which images: " + "; ".join(f"{k} = {v}" for k, v in DATASETS.items()))
+    parser.add_argument("--norm", choices=list(NORMS), default="centre",
+                        help="input scaling: " + "; ".join(f"{k} = {v}" for k, v in NORMS.items()))
+    parser.add_argument("--dataset", action="store_true",
+                        help="learn the whole training set in shuffled batches instead of one image")
+    parser.add_argument("--epochs", type=int, default=3, help="dataset: passes over the training images")
+    parser.add_argument("--batch", type=int, default=64, help="dataset: images per learning step")
+    parser.add_argument("--record-every", type=int,
+                        help="save a frame every this many learning steps (default: 1 for one image; "
+                             "dataset: about 600 frames for the whole run)")
+    parser.add_argument("--optimizer", choices=OPTIMIZERS,
+                        help="sgd: plain gradient descent; momentum: SGD with momentum 0.9; adam: Adam "
+                             "(default: sgd for one image, adam for the whole data set)")
+    parser.add_argument("--holdout", type=int, default=2000,
+                        help="the last this many training images are never trained on: the held-out test set")
+    parser.add_argument("--eval-every", type=int, default=25,
+                        help="test on the held-out images every this many frames, and at the end of every epoch "
+                             "(0 = never)")
+    parser.add_argument("--image", type=int, default=0,
+                        help="MNIST training image shown on the left wall (row number in train.csv); -1 for none")
+    parser.add_argument("--frames", type=int, default=600)
+    parser.add_argument("--name", help="run folder name (default: the motion name)")
+    parser.add_argument("--layers", help="e.g. 5x5,6x6,6x6,6x6,5x5 (default)")
+    parser.add_argument("--speed", type=float, default=4.0, help="random motion: drift speed")
+    parser.add_argument("--bounds", default="1000", help="size of the space: one value or x,y,z")
+    parser.add_argument("--padding", default="200",
+                        help="gap between the walls and the outermost nodes: one value or x,y,z")
+    parser.add_argument("--seed", type=int,
+                        help="random seed for the starting weights, biases and physics; default: a fresh random "
+                             "start every run (the seed used is saved in the run, so it can be repeated)")
+    parser.add_argument("--no-train", action="store_true",
+                        help="don't learn: weights and biases stay at their random start")
+    parser.add_argument("--lr", type=float,
+                        help="learning rate (default: 0.05 for sgd and momentum, 0.003 for adam)")
+    parser.add_argument("--lr-decay", choices=["none", "cosine"], default="none",
+                        help="cosine: the learning rate cools smoothly to zero by the last step, so training settles")
+    parser.add_argument("--slope", type=float, default=spiking.SLOPE,
+                        help="surrogate gradient sharpness (lower = the gradient reaches neurons further from threshold)")
+    parser.add_argument("--readout-scale", type=float, default=realistic.VOLTAGE_SCALE,
+                        help="voltage readout: answer score = average charge x this (higher = more confident answers)")
+    parser.add_argument("--loss", choices=LOSSES, default="ce",
+                        help="ce: cross-entropy on the answer neurons' spike counts; count: squared error to "
+                             "a target count (right 8 spikes, wrong 1)")
+    parser.add_argument("--activity", type=float,
+                        help="spiking neurons: weight of the keep-alive rule that nudges every neuron to fire "
+                             "at least 5 Hz (default: 0.1 for the whole data set, 0 for one image)")
+    parser.add_argument("--max-rate", type=float,
+                        help="spiking neurons: the keep-alive rule also caps every neuron's average rate at this many Hz")
+    parser.add_argument("--neuron", choices=["realistic", "spiking", "smooth"], default="realistic",
+                        help="realistic: lifelike neurons (mV, after-dip, refractory, synaptic currents, "
+                             "adaptation, distance delays, Dale's law); spiking: the simple threshold neuron; "
+                             "smooth: the ordinary relu network")
+    parser.add_argument("--no-dale", action="store_true", help="realistic: let each neuron excite and inhibit")
+    parser.add_argument("--ticks", type=int,
+                        help="ticks per forward pass (default: 60 ms realistic, 30 spiking, layers + 2 smooth)")
+    parser.add_argument("--falloff", type=float, default=FALLOFF_SCALE,
+                        help="distance at which a signal is halved; 0 = distance doesn't weaken signals")
+    args = parser.parse_args()
+    if args.optimizer is None:  # on the whole data set plain SGD barely learns; Adam does (2026-11-02 test)
+        args.optimizer = "adam" if args.dataset else "sgd"
+    if args.lr is None:  # Adam 0.01 knocked the answer row silent on some starts; 0.003 didn't (2026-11-02)
+        args.lr = 0.003 if args.optimizer == "adam" else 0.05
+    spiking.SLOPE = args.slope  # read by the surrogate's backward pass (lifelike neurons use the same one)
+    realistic.VOLTAGE_SCALE = args.readout_scale
+    if args.activity is None:
+        args.activity = 0.1 if args.dataset else 0.0
+    if args.seed is None:
+        args.seed = secrets.randbelow(2**31)
+
+    name = args.name or {"dynamics": "dynamics", "resultant": "resultant", "random": "random-drift"}[args.motion]
+    layers = parse_layers(args.layers) if args.layers else default_layers()
+    space = SpaceSpec(bounds=parse_xyz(args.bounds), padding=parse_xyz(args.padding))
+    if args.outputs is None:
+        args.outputs = num_classes(args.data)
+    net = build_network(layers, space, seed=args.seed, outputs=args.outputs,  # fresh random weights and biases
+                        density=args.density if args.density < 1 else None)
+    if args.motion == "dynamics":
+        motion = DynamicsMotion(net, unit=args.unit, restitution=args.restitution, drag=args.drag,
+                                collisions=not args.no_collisions, seed=args.seed, repulsion=args.repulsion)
+    elif args.motion == "resultant":
+        motion = ResultantMotion(net, unit=args.unit, mode=args.mode)
+    else:
+        motion = RandomDrift(net, speed=args.speed, seed=args.seed)
+    recorder = RunRecorder(f"runs/{name}", net)
+    recorder.meta["seed"] = args.seed
+    # which model this run is: SPARC-1 is the lifelike, moving, rewiring network; other settings are variants
+    full = args.neuron == "realistic" and args.motion == "dynamics" and not args.no_train and (args.growth > 0 or not args.no_prune)
+    experiment = (args.rewire != "usage" or args.move != "weights" or args.settle or args.readout != "spikes"
+                  or args.gain != 1.0 or args.conduction_speed != 100.0 or args.layer_reach != 1)
+    sparc2 = args.rewire == "guided" and args.move == "learned" and args.settle
+    core3 = sparc2 and args.conduction_speed == 300 and args.readout == "voltage"
+    wide = (args.layers or "").replace(" ", "") == "11x11,6x6"  # the wide 121-36 layout
+    sparc3 = core3 and args.gain == 1.0
+    sparc4 = sparc3 and wide  # SPARC-3 in the wide layout
+    sparc5 = sparc4 and args.slope == 5  # SPARC-4 with the softer surrogate gradient
+    sparc6 = core3 and wide and args.slope == 5 and args.gain == 0.4  # SPARC-5 with weaker signals
+    version = "SPARC-6" if sparc6 else "SPARC-5" if sparc5 else "SPARC-4" if sparc4 else "SPARC-3" if sparc3 else "SPARC-2" if sparc2 else MODEL
+    exact = sparc3 or sparc6 or (sparc2 and args.conduction_speed == 100.0 and args.readout == "spikes" and args.gain == 1.0)
+    recorder.meta["model"] = (version if exact or not experiment else f"{version} variant") if full else f"{MODEL} variant"
+    recorder.meta["experiment"] = {"rewire": args.rewire, "move": args.move, "settle": args.settle,
+                                   "readout": args.readout, "gain": args.gain, "conduction_speed": args.conduction_speed,
+                                   "layer_reach": args.layer_reach}
+    trainer = images = labels = None
+    if args.image >= 0 or args.dataset:
+        images, labels = load_dataset(args.data)
+        if not args.no_train:
+            if args.neuron == "realistic":
+                model = RealisticModel(net, window=args.ticks or REALISTIC_WINDOW, gain=args.gain, readout=args.readout,
+                                       conduction_speed=args.conduction_speed,
+                                       falloff_scale=args.falloff or None, seed=args.seed, dale=not args.no_dale)
+            elif args.neuron == "spiking":
+                model = SpikingModel(net, ticks=args.ticks or SPIKE_TICKS, falloff_scale=args.falloff or None,
+                                     seed=args.seed)
+            else:
+                model = SignalModel(net, ticks=args.ticks, falloff_scale=args.falloff or None, seed=args.seed)
+            trainer = Trainer(model, learning_rate=args.lr, optimizer=args.optimizer, loss=args.loss,
+                              activity=args.activity,
+                              max_rate=args.max_rate / 1000 if args.max_rate else None)
+
+    # which images each learning step uses: shuffled batches of the training images (dataset), or the one image
+    holdout = min(args.holdout, len(images) - 1) if images is not None else 0
+    pool = len(images) - holdout if images is not None else 0
+    if args.dataset:
+        steps_per_epoch = -(-pool // args.batch)
+        total_steps = args.epochs * steps_per_epoch
+        record_every = args.record_every or max(1, total_steps // 600)
+        shuffle = np.random.default_rng(args.seed + 7)
+
+        def batches():
+            for epoch in range(args.epochs):
+                order = shuffle.permutation(pool)
+                for b in range(steps_per_epoch):
+                    yield epoch + b / steps_per_epoch, order[b * args.batch:(b + 1) * args.batch]
+    else:
+        steps_per_epoch = 1
+        record_every = args.record_every or 1
+        total_steps = (args.frames - 1) * record_every
+
+        def batches():
+            for step in range(total_steps):
+                yield float(step), np.array([args.image])
+        if images is not None:
+            recorder.set_input_image(images[args.image], labels[args.image], args.image)
+
+    flat = pixels(images, pool, args.norm) if images is not None else None
+
+    def tensors(rows):
+        x = torch.from_numpy(flat[rows])
+        return x, torch.tensor(labels[rows].astype(np.int64))
+
+    # rewiring: firing neurons grow connections, unused ones are pruned (needs neuron activity)
+    rewiring = None
+    if trainer and (args.growth > 0 or not args.no_prune):
+        rewiring = StructuralPlasticity(net, seed=args.seed, growth_rate=args.growth, prune=not args.no_prune,
+                                        rule=args.rewire, settle=args.settle, layer_reach=args.layer_reach)
+    grown, pruned = [0], [0]
+    # learned movement / settling act on the physics each step (dynamics only)
+    if trainer and args.move == "learned":
+        trainer.model.learn_positions = True
+    base_force = getattr(motion, "force_scale", None)
+    push_size = None  # learned movement: the error's push is scaled to the size of the starting weight pulls
+
+    def steer_motion():
+        nonlocal push_size
+        if args.motion != "dynamics" or not trainer:
+            return
+        scale = settle_scale(steps / max(total_steps, 1)) if args.settle else 1.0
+        motion.force_scale = base_force * scale
+        if args.move == "learned" and getattr(trainer, "position_grad", None) is not None:
+            g = trainer.position_grad.double().numpy()
+            if push_size is None:
+                motion.pull_scale = 1.0
+                push_size = float(np.linalg.norm(motion._forces(), axis=1).mean())
+                motion.pull_scale = 0.0
+            mean = float(np.linalg.norm(g, axis=1).mean()) or 1.0
+            motion.external = -g / mean * push_size  # downhill on the loss, as strong as the old pulls on average
+
+    if args.motion == "dynamics":
+        recorder.meta["physics"] = {
+            "mode": "dynamics", "unit": motion.unit, "restitution": motion.restitution, "drag": motion.drag,
+            "collisions": motion.collisions, "force_scale": motion.force_scale, "max_speed": motion.max_speed,
+            "repulsion": motion.repulsion,
+            "max_radius": MAX_RADIUS, "mass_ref": motion.mass_ref, "min_mass": MIN_MASS, "output_mass": OUTPUT_MASS,
+        }
+    elif args.motion == "resultant":
+        recorder.meta["physics"] = {"mode": motion.mode, "unit": motion.unit, "scale": motion.scale,
+                                    "max_step": motion.max_step, "min_mass": MIN_MASS}
+
+    # per saved frame: averages over the learning steps since the previous frame (loss, accuracy and
+    # confidence over every image in those batches), and the first image's own answer (probs)
+    losses, accuracies, confidences, probs, grad_norms, weight_norms, epochs = [], [], [], [], [], [], []
+    val_frames, val_losses, val_accs, val_synops, val_images = [], [], [], [], []
+
+    def spike_extras(m):
+        """The firing of the batch's first image, tick by tick, for the viewer."""
+        extras = {
+            "spikes": m.last_spikes[:, 0].numpy().astype(np.uint8),
+            "charge": (m.last_charge[:, 0].clamp(0, 1) * 255).round().numpy().astype(np.uint8),
+            "threshold": m.threshold.numpy().astype(np.float32),
+        }
+        if isinstance(m, RealisticModel):  # membrane voltage in whole mV
+            extras["voltage"] = m.last_voltage[:, 0].round().clamp(-128, 127).numpy().astype(np.int8)
+        return extras
+
+    window = []  # (loss, accuracy, confidence, gradient size) of each step since the last saved frame
+
+    def learn(rows, update: bool):
+        """One gradient-descent step on these images (or just the forward pass, for the first frame)."""
+        x, y = tensors(rows)
+        if update:
+            trainer.step(x, y)
+            p = trainer.probs
+        else:
+            with torch.no_grad():
+                p = torch.softmax(trainer.model.forward(x), dim=1)
+        # the chart's loss is always cross-entropy, whichever loss the network learns from
+        loss = -p[torch.arange(len(y)), y].clamp_min(1e-12).log().mean().item()
+        right = (p.argmax(dim=1) == y).float().mean().item()
+        sure = p[torch.arange(len(y)), y].mean().item()
+        window.append((loss, right, sure, trainer.grad_norm if update else None))
+        return p
+
+    def save_metrics(p, epoch):
+        mean = lambda k: sum(w[k] for w in window) / len(window)
+        grads = [w[3] for w in window if w[3] is not None]
+        losses.append(round(mean(0), 6))
+        accuracies.append(round(mean(1), 5))
+        confidences.append(round(mean(2), 5))
+        grad_norms.append(round(sum(grads) / len(grads), 6) if grads else None)
+        weight_norms.append(round(float(trainer.model.net.weights.norm()), 5))
+        probs.append([round(v, 5) for v in p[0].tolist()])
+        epochs.append(round(epoch, 4))
+        window.clear()
+
+    # the held-out images (the last rows of the training set, never trained on) for the validation charts
+    val_x = val_y = None
+    if trainer and args.eval_every > 0 and holdout > 0:
+        val_x, val_y = tensors(np.arange(pool, pool + holdout))
+
+    def evaluate(frame: int, full: bool = True):
+        """Loss and accuracy on the held-out images; a forward pass only, nothing learns from it. Checks between
+        epoch ends look at the first QUICK_CHECK images only (a noisier chart point, much cheaper); the start,
+        every epoch end and the finish use all of them, so the reported results always come from the full set."""
+        m = trainer.model
+        xs, ys = (val_x, val_y) if full else (val_x[:QUICK_CHECK], val_y[:QUICK_CHECK])
+        m.trace = False  # nobody shows the held-out passes
+        # synaptic operations (SynOps): every spike, times the connections it travels down - the work a
+        # spiking network does per image, counted the way neuromorphic papers count it
+        out_degree = torch.bincount(m.net.edge_src, minlength=m.net.num_nodes).float()
+        chunks, synops = [], 0.0
+        with torch.no_grad():
+            for i in range(0, len(xs), 500):
+                chunks.append(m.forward(xs[i:i + 500]))
+                if getattr(m, "last_spikes", None) is not None:
+                    synops += float((m.last_spikes.sum(dim=0) * out_degree).sum())
+        logits = torch.cat(chunks)
+        val_synops.append(round(synops / len(xs), 1))
+        val_frames.append(frame)
+        val_images.append(len(xs))
+        val_losses.append(round(torch.nn.functional.cross_entropy(logits, ys).item(), 6))
+        val_accs.append(round((logits.argmax(dim=1) == ys).float().mean().item(), 5))
+
+    # collisions between saved frames, re-timed in saved frames (absolute time, time within the frame)
+    pending = []
+
+    def collect_collisions(step_in_frame: int):
+        for ev in getattr(motion, "events", None) or []:
+            elapsed = (step_in_frame + ev[1]) / record_every
+            pending.append((recorder.frames - 1 + elapsed, elapsed, *ev[2:]))
+
+    def save_frame(rows, p, epoch):
+        if args.dataset:
+            recorder.add_frame_image(images[rows[0]], labels[rows[0]], rows[0])
+        if trainer:
+            save_metrics(p, epoch)
+        extras = spike_extras(trainer.model) if trainer and hasattr(trainer.model, "last_spikes") else None
+        # one step per frame: the motion's own collision list; otherwise the ones gathered since the last frame
+        collisions = getattr(motion, "events", None) if record_every == 1 else list(pending)
+        recorder.record(getattr(motion, "resultant", None), collisions, extras)
+        pending.clear()
+
+    start = time.perf_counter()
+    stream = batches()
+    if args.dataset:
+        epoch, rows = next(stream)
+    else:
+        epoch, rows = 0.0, np.array([max(args.image, 0)])
+    p = learn(rows, update=False) if trainer else None
+    save_frame(rows, p, epoch)
+    if val_x is not None:
+        evaluate(0)
+    grown_now = pruned_now = 0
+    steps = 0
+    train_seconds = 0.0
+    train_images = 0
+    reuse = args.dataset  # dataset: the batch peeked for frame 0 is also the first one learned
+    while steps < total_steps:
+        if reuse:
+            reuse = False
+        else:
+            epoch, rows = next(stream)
+        step_start = time.perf_counter()
+        if trainer and args.lr_decay == "cosine":
+            trainer.lr = args.lr * 0.5 * (1 + math.cos(math.pi * steps / max(total_steps, 1)))
+        # the viewer's per-ms traces only on steps that become a saved frame (the same test as below)
+        saved = (steps + 1) % record_every == 0 or steps + 1 == total_steps or (
+            args.dataset and (steps + 1) % steps_per_epoch == 0)
+        if trainer:
+            trainer.model.trace = saved
+            p = learn(rows, update=True)  # learn with the current positions, then move
+        if rewiring:
+            rewiring.step(activity(trainer.model), error=getattr(trainer, "node_error", None),
+                          progress=steps / max(total_steps, 1))
+            grown_now += rewiring.grown
+            pruned_now += rewiring.pruned
+        steer_motion()
+        motion.step()
+        train_seconds += time.perf_counter() - step_start  # learning + rewiring + physics, not saving or testing
+        train_images += len(rows)
+        steps += 1
+        if record_every > 1:
+            collect_collisions((steps - 1) % record_every)
+        epoch_end = args.dataset and steps % steps_per_epoch == 0
+        if steps % record_every == 0 or steps == total_steps or epoch_end:  # each epoch's end is always a frame
+            grown.append(grown_now)
+            pruned.append(pruned_now)
+            grown_now = pruned_now = 0
+            # save before evaluating: the saved firing is this step's pass on the training batch
+            save_frame(rows, p, epoch + 1 / steps_per_epoch if args.dataset else steps)
+            frame = recorder.frames - 1
+            if val_x is not None and (steps == total_steps or epoch_end):
+                evaluate(frame)
+            elif val_x is not None and frame % args.eval_every == 0:
+                evaluate(frame, full=False)
+    if trainer and isinstance(trainer.model, RealisticModel):
+        recorder.meta["neurons"] = {
+            "model": "adaptive integrate-and-fire", "window_ms": trainer.model.ticks,
+            "inhibitory": (trainer.model.sign < 0).nonzero().flatten().tolist(),
+            "v_rest": V_REST, "v_reset": V_RESET, "v_peak": V_PEAK,
+        }
+    if rewiring:
+        recorder.meta["rewiring"] = {"density": args.density, "growth_rate": args.growth, "prune": not args.no_prune,
+                                     "grown": grown, "pruned": pruned}
+    if trainer:
+        recorder.meta["training"] = {
+            "neuron": args.neuron, "learning_rate": args.lr, "optimizer": args.optimizer,
+            "loss_kind": args.loss, "activity": args.activity, "max_rate": args.max_rate,
+            "lr_decay": args.lr_decay, "slope": args.slope, "readout_scale": args.readout_scale,
+            "ticks": trainer.model.ticks, "falloff_scale": trainer.model.falloff_scale,
+            "label": None if args.dataset else int(labels[args.image]),
+            "data": args.data, "norm": args.norm,
+            "dataset": None if not args.dataset else {
+                "images": pool, "batch": args.batch, "epochs": args.epochs, "steps_per_epoch": steps_per_epoch,
+                "record_every": record_every, "epoch": epochs},
+            "loss": losses, "accuracy": accuracies, "confidence": confidences, "probs": probs,
+            "grad_norm": grad_norms, "weight_norm": weight_norms,
+            "train_seconds": round(train_seconds, 2), "train_images": train_images,
+            "validation": None if val_x is None else {
+                "size": holdout, "images": val_images, "frames": val_frames, "loss": val_losses, "accuracy": val_accs,
+                "synops_per_image": val_synops},
+        }
+    recorder.close()
+    print(
+        f"{net.num_nodes} nodes, {net.num_edges} connections, {recorder.frames} frames ({steps} learning steps) "
+        f"-> runs/{name} in {time.perf_counter() - start:.2f}s"
+    )
+    print(f"seed {args.seed}")
+    if args.motion == "dynamics":
+        print(f"{motion.total_collisions} collisions, {motion.total_new_connections} new connections")
+    if rewiring:
+        print(f"rewiring: {rewiring.total_grown} grown, {rewiring.total_pruned} pruned, {net.num_edges} connections now")
+    if trainer:
+        print(f"training loss {losses[0]:.3f} -> {losses[-1]:.3f}, accuracy {accuracies[0]:.0%} -> {accuracies[-1]:.0%}")
+        if val_accs:
+            print(f"held-out ({holdout} images) accuracy {val_accs[0]:.0%} -> {val_accs[-1]:.0%}, "
+                  f"loss {val_losses[0]:.3f} -> {val_losses[-1]:.3f}")
+
+if __name__ == "__main__":
+    main()

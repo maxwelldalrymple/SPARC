@@ -1,0 +1,7 @@
+.venv/
+data/
+runs/
+checkpoints/
+.pytest_cache/
+__pycache__/
+.DS_Store
