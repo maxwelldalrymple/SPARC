@@ -63,31 +63,31 @@ Built from scratch here. The original code in `../new-version/src` is reference 
 
 Same split for all (40,000 train / 2,000 held-out), batches of 64, 3 epochs, seeds 1-3. Held-out accuracy:
   small CNN 97.8%   dense 784-128-10 95.7%   dense with SPARC's layout 92.0%   logistic 91.4%
-  SPARC neurons frozen in place, no rewiring 88.4%   SPARC-1 (full) 77.3% (still flat/falling in epoch 3)
+  SPARC neurons frozen in place, no rewiring 88.4%   SPARC-dev-1 (full) 77.3% (still flat/falling in epoch 3)
 Tiered rerun (owner: "is it fair?", 2026-11-02 03:02, benchmarks/2026-11-02_0302_benchmark_sparc-1_run01.pdf): peers =
 dense with SPARC's layout 92.0%, standard spiking net (textbook spiking neurons, same layout, all connections, no space)
-90.8%; ablations = SPARC-1 77.3, no movement 83.4, no rewiring 87.2, frozen 88.4; references = logistic 91.4, dense
+90.8%; ablations = SPARC-dev-1 77.3, no movement 83.4, no rewiring 87.2, frozen 88.4; references = logistic 91.4, dense
 784-128-10 95.7, CNN 97.8 (ceiling: built-in image knowledge). Every model sees the same images: speed changes time, not
 scores. Rewiring is the bigger cost (-9.9 vs -6.0 for movement, each relative to the full model).
-SPARC-2 experiments (2026-11-02 03:29, 1 epoch x 2 seeds, side by side; benchmarks/2026-11-02_0329_*): physics that
+SPARC-dev-2 experiments (2026-11-02 03:29, 1 epoch x 2 seeds, side by side; benchmarks/2026-11-02_0329_*): physics that
 follows the learning signal. --rewire guided (grow where rate x target error is highest, start at weight 0; prune the
-weakest by |w|) 80.3% (+5.1 vs SPARC-1 75.2, above frozen 78.3); --move learned (error moves the nodes through
+weakest by |w|) 80.3% (+5.1 vs SPARC-dev-1 75.2, above frozen 78.3); --move learned (error moves the nodes through
 distance falloff; weight pulls off) 60.7% (-14.5, unstable alone); --settle (critical period + consolidation) 72.9%
 (-2.2); all three 82.1% (+6.9, best; standard spiking net 86.7, dense same layout 87.8). Quick and noisy: confirm
-with the full 3-epoch, 3-seed benchmark before calling it SPARC-2.
+with the full 3-epoch, 3-seed benchmark before calling it SPARC-dev-2.
 Full benchmark of the candidates (2026-11-02 03:44, 3 epochs x 3 seeds, each alone;
-benchmarks/2026-11-02_0344_benchmark_sparc-2-experiments-full_run01.pdf): SPARC-1 77.3 -> guided rewiring 87.2 ->
-all three (SPARC-2 candidate) 87.8 +-1.7 (+10.5); frozen 88.4, standard spiking net 90.8, dense same layout 92.0. With
+benchmarks/2026-11-02_0344_benchmark_sparc-2-experiments-full_run01.pdf): SPARC-dev-1 77.3 -> guided rewiring 87.2 ->
+all three (SPARC-dev-2 candidate) 87.8 +-1.7 (+10.5); frozen 88.4, standard spiking net 90.8, dense same layout 92.0. With
 the physics following the learning signal it now costs only ~0.6 points against frozen instead of 11.
-SPARC-3 sweep (2026-11-02 04:07, 1 epoch x 2 seeds, side by side; each = SPARC-2 82.1% + one change): faster conduction
+SPARC-dev-3 sweep (2026-11-02 04:07, 1 epoch x 2 seeds, side by side; each = SPARC-dev-2 82.1% + one change): faster conduction
 x3 84.8 (+2.7), 120 ms window 84.5 (+2.4), voltage readout 83.3 (+1.2), no Dale's law 82.0 (no cost), cross-layer
 growth 82.1 (identical: distance preference REACH=150 means no far shortcut ever wins), denser start 73.4 (unstable),
 firing x2.5 61.8 (far too much). Timing is the bottleneck: delays eat the 60 ms window.
-SPARC-3 (2026-11-02 04:16, full benchmark; benchmarks/2026-11-02_0416_*): SPARC-2 + conduction x3 (myelin) + voltage
+SPARC-dev-3 (2026-11-02 04:16, full benchmark; benchmarks/2026-11-02_0416_*): SPARC-dev-2 + conduction x3 (myelin) + voltage
 readout = 89.6% +-0.9 (seeds 88.6 / 89.8 / 90.2); with a 120 ms window 89.4 (no further gain). Standard spiking net 90.8,
-dense same layout 92.0. Progress: SPARC-1 77.3 -> SPARC-2 87.8 -> SPARC-3 89.6, all with the physics on.
+dense same layout 92.0. Progress: SPARC-dev-1 77.3 -> SPARC-dev-2 87.8 -> SPARC-dev-3 89.6, all with the physics on.
 Earlier finding: the spiking neurons alone get close to the dense nets, but movement + rewiring currently cost ~11 points
-and make results vary more between seeds. Next step for SPARC-2: find which part (movement, distance falloff
+and make results vary more between seeds. Next step for SPARC-dev-2: find which part (movement, distance falloff
 changing as nodes move, growth, pruning) does the damage. benchmarks/history.csv keeps every result per version.
 
 ## Viewer layout + colours (built 2026-11-02: viewer/index.html, style.css, dashboard.js, palette.js)
@@ -125,7 +125,7 @@ changing as nodes move, growth, pruning) does the damage. benchmarks/history.csv
   Clicking a box goes "into" it (blue outline) and the camera glides over to centre and frame it (also for a
   newly added box once it loads; grabbing the view stops the glide): its menu, charts, timeline and run picker appear. Clicking empty space
   or pressing Esc steps back out and hides them; keyboard shortcuts only act while in a box.
-- Top bar (owner, 2026-11-02, "looks shit"): logo + name + "SPARC-1 · MNIST digits" on the left; while in a box, a
+- Top bar (owner, 2026-11-02, "looks shit"): logo + name + "SPARC-dev-1 · MNIST digits" on the left; while in a box, a
   middle group with the box chip, run picker, a short size line (full detail on hover) and Remove; on the right View
   all, Layouts, Reset (and the charts toggle in a box), all icon buttons of one height. Reset (with a confirm) clears
   every box and setting back to the starting view: one box with the first run; saved layouts are kept.
@@ -138,8 +138,8 @@ changing as nodes move, growth, pruning) does the damage. benchmarks/history.csv
 - Clean start (owner, 2026-11-02): custom-connection groups and hidden-node picks are no longer restored from browser
   memory on load (an old saved group drew a white star in a box); a saved layout is how to keep them.
 - Box label (owner, 2026-11-02): a per-box switch in View (off by default) puts a label above the box with its model and
-  run, e.g. "SPARC-1 · mnist". The global Settings menu (options for every box) is kept but hidden until it has a setting.
-  sparc.run records the model in each run ("SPARC-1", or "SPARC-1 variant" when physics, rewiring or lifelike neurons are off).
+  run, e.g. "SPARC-dev-1 · mnist". The global Settings menu (options for every box) is kept but hidden until it has a setting.
+  sparc.run records the model in each run ("SPARC-dev-1", or "SPARC-dev-1 variant" when physics, rewiring or lifelike neurons are off).
 - Box size (owner, 2026-11-02): per box, Width (x), Height (y) and Depth (z) sliders cut the box down to a window,
   each with an "at" slider for where the window sits. Nothing is squashed: clipping planes cut nodes, lines, arrows
   and the image at the window's faces (a node on the edge shows only its inside part; nodes are drawn double-sided
@@ -281,25 +281,25 @@ call each. Very large networks: show the strongest connections by default (thres
 picture stays readable.
 
 ## Speed: spikes travel by matrix multiplies (2026-11-02)
-- Profiling a SPARC-3 pass showed most time went to moving spikes along each connection one by one (stacking history, gathering, index_add).
+- Profiling a SPARC-dev-3 pass showed most time went to moving spikes along each connection one by one (stacking history, gathering, index_add).
 - Now the connections are grouped by conduction delay: one neuron-by-neuron weight matrix per delay, and each tick adds `history[-d] @ W_d`. The standard spiking net uses a single matrix. Same maths, same gradients (tests/test_fast_routing.py checks both paths against each other; `model.edgewise = True` keeps the old path).
-- A training batch of 64 went from 136 ms to 31 ms for SPARC-3, and from 57 ms to 5 ms for the standard spiking net. Accuracy is unchanged, since the maths is identical.
+- A training batch of 64 went from 136 ms to 31 ms for SPARC-dev-3, and from 57 ms to 5 ms for the standard spiking net. Accuracy is unchanged, since the maths is identical.
 - Held-out checks run every 25 frames and at every epoch end (each epoch end is now always a saved frame).
 - Held-out checks between epoch ends use the first 500 held-out images (`QUICK_CHECK` in run.py; `validation.images` says how many each check used). The start, every epoch end and the finish use all of them, so the benchmark's per-epoch numbers still come from the full set.
 - Collision search: networks up to 1,500 nodes check every pair at once (one numpy step) instead of building spatial zones in Python; both find exactly the same pairs (test in test_collisions.py). The force on each node is now worked out only when it is read (saved frames), not after every physics step.
-- One SPARC-3 epoch: about 70 s at first, then 44 s with the matrix routing, and now 30 s. The results are identical (same seed: same loss and accuracies).
+- One SPARC-dev-3 epoch: about 70 s at first, then 44 s with the matrix routing, and now 30 s. The results are identical (same seed: same loss and accuracies).
 - Tried torch.compile (PyTorch 2.15, Mac CPU). Compiling one tick gave the same answers but no gain (33 vs 31 ms per batch); compiling the whole 60-tick loop was slower (57 ms; the delay grouping breaks the graph). Not used. What remains is Python overhead per tick: about 15 small operations, times 60 ticks.
-- The per-tick traces only the viewer uses (charge, voltage shown) are now kept for the batch's first image only, the one the viewer plays. One SPARC-3 epoch: 24 s, same results.
+- The per-tick traces only the viewer uses (charge, voltage shown) are now kept for the batch's first image only, the one the viewer plays. One SPARC-dev-3 epoch: 24 s, same results.
 
 ## Layout: a wide first layer (2026-11-02)
 - The accuracy map showed the image entering through only 25 neurons; a dense net with SPARC's layout tops out at 92%. Test: the same neurons or fewer, rearranged wide (benchmarks/2026-11-02_0534_benchmark_sparc-3-layouts_run01), the box narrowed so connections stay about 300 units long, about 1,000 connections each, 3 seeds.
-- SPARC-3 25-36-36-36-25: 90.8%. SPARC-3 100-36-20 (w3): 93.0%. SPARC-3 121-36 (w2): 94.5% +-0.1. Dense twins: 92.0 / 95.0 / 95.7%.
-- SPARC-3-w2 beats both fair peers of the old layout and the logistic floor, and is 1.2 points under its own dense twin (the same gap as before): the layout was the ceiling, not the spiking physics. Cost: more input weights (121 x 784).
-- SPARC-3 now reads 90.8%, not 89.6%: the old per-epoch figure could come from a check before the epoch's end (fixed with the speed work).
-- Fair peers in the new layouts (benchmarks/2026-11-02_0550_benchmark_sparc-3-layout-peers_run01): standard spiking net, every connection, no space or physics. 121-36: SPARC-3 94.5% vs 93.8% (SPARC higher on every seed: 94.5-94.7 vs 93.5-94.0). 100-36-20: 93.0% vs 93.2% (a tie within noise). SPARC uses about 20% of the connections between neurons; the standard net trains about 5x faster (11 s vs 55 s).
+- SPARC-dev-3 25-36-36-36-25: 90.8%. SPARC-dev-3 100-36-20 (w3): 93.0%. SPARC-dev-3 121-36 (w2): 94.5% +-0.1. Dense twins: 92.0 / 95.0 / 95.7%.
+- SPARC-dev-3-w2 beats both fair peers of the old layout and the logistic floor, and is 1.2 points under its own dense twin (the same gap as before): the layout was the ceiling, not the spiking physics. Cost: more input weights (121 x 784).
+- SPARC-dev-3 now reads 90.8%, not 89.6%: the old per-epoch figure could come from a check before the epoch's end (fixed with the speed work).
+- Fair peers in the new layouts (benchmarks/2026-11-02_0550_benchmark_sparc-3-layout-peers_run01): standard spiking net, every connection, no space or physics. 121-36: SPARC-dev-3 94.5% vs 93.8% (SPARC higher on every seed: 94.5-94.7 vs 93.5-94.0). 100-36-20: 93.0% vs 93.2% (a tie within noise). SPARC uses about 20% of the connections between neurons; the standard net trains about 5x faster (11 s vs 55 s).
 
-## SPARC-4 and the five-data-set test (2026-11-02)
-- SPARC-4 = SPARC-3 in the wide 121-36 layout (box 550 x 1000 x 1000 so connections stay ~300 units long). `sparc.run --layers 11x11,6x6 --bounds 550,1000,1000` plus the SPARC-3 flags names a run SPARC-4.
+## SPARC-dev-4 and the five-data-set test (2026-11-02)
+- SPARC-dev-4 = SPARC-dev-3 in the wide 121-36 layout (box 550 x 1000 x 1000 so connections stay ~300 units long). `sparc.run --layers 11x11,6x6 --bounds 550,1000,1000` plus the SPARC-dev-3 flags names a run SPARC-dev-4.
 - To check SPARC is not tuned to handwritten digits, every model now also runs on four more data sets, all 28 x 28 grayscale (`--data` in sparc.run and sparc.benchmark; loader in sparc/data.py, downloads in ../Data_sets/<name>/):
   - fashion: Fashion-MNIST, Zalando's S3 bucket (idx files)
   - kmnist: Kuzushiji-MNIST, the Hugging Face mirror tanganke/kmnist (the CODH server did not answer)
@@ -308,77 +308,77 @@ picture stays readable.
   - The two parquet mirrors were converted once to .npz with a throwaway uv environment (pyarrow, pillow), so the project needs neither.
 - Every data set uses the same fixed draw of 42,000 labelled images (seed 0), like the MNIST set: 40,000 to learn, 2,000 held out. The answer row has one neuron per class.
 - sparc.benchmark_suite combines one benchmark per data set into one report: accuracy table, average place, and each SPARC version against the standard spiking net of the same shape.
-- Result (benchmarks/2026-11-02_0709_benchmark-suite_sparc-4_run01): SPARC-4 averages 69.0% over the five sets (MNIST 94.5, Fashion 82.1, KMNIST 89.3, Organs 60.3, CIFAR 18.7); SPARC-3 62.6, SPARC-2 55.9.
+- Result (benchmarks/2026-11-02_0709_benchmark-suite_sparc-4_run01): SPARC-dev-4 averages 69.0% over the five sets (MNIST 94.5, Fashion 82.1, KMNIST 89.3, Organs 60.3, CIFAR 18.7); SPARC-dev-3 62.6, SPARC-dev-2 55.9.
   - The wide layout helps on all five (+6.4 points on average): it is not tuned to digits.
-  - SPARC-4 beats the standard spiking net of its shape on all five, but where both work the margin is small (MNIST +0.7, Fashion +4.1, KMNIST +0.4). The big gaps (Organs +35.6, CIFAR +8.8) come from the standard net failing: CIFAR 9.9% on every seed, which is chance.
+  - SPARC-dev-4 beats the standard spiking net of its shape on all five, but where both work the margin is small (MNIST +0.7, Fashion +4.1, KMNIST +0.4). The big gaps (Organs +35.6, CIFAR +8.8) come from the standard net failing: CIFAR 9.9% on every seed, which is chance.
   - On the brighter, harder sets every spiking model falls below logistic regression (Organs 60 vs 67, CIFAR 19 vs 26, Fashion 82 vs 84.5). Likely cause: inputs are raw 0..1 pixels, all positive. MNIST is mostly black (mean pixel 33 of 255), while Organs and CIFAR average ~120, so the first layer gets strong, similar drive on every image. Next: normalise the input.
 
 ### Input normalisation (2026-11-02, `--norm pixel`)
 Each pixel is centred on its training-image mean and divided by its training spread, for every model alike
 (`sparc.data.pixels`; default stays raw 0..1). Five-data-set rerun: benchmarks/2026-11-02_1203_benchmark-suite_sparc-4-norm_run01.
 
-| SPARC-4 | MNIST | Fashion | KMNIST | Organs | CIFAR | Average |
+| SPARC-dev-4 | MNIST | Fashion | KMNIST | Organs | CIFAR | Average |
 |---|---|---|---|---|---|---|
 | raw | 94.5 | 82.1 | 89.3 | 60.3 ±7 | 18.7 | 69.0 |
 | pixel norm | 93.0 | 82.3 | 87.7 | 78.1 ±1 | 27.7 | 73.8 |
 
 - The bright-image hypothesis holds: Organs +17.8 and CIFAR +9.0, with the seed spread down from ±7 to ±1.
-  SPARC-4 now beats logistic regression on Organs (78.1 vs 70.7) and roughly ties it on CIFAR (27.7 vs 28.2).
+  SPARC-dev-4 now beats logistic regression on Organs (78.1 vs 70.7) and roughly ties it on CIFAR (27.7 vs 28.2).
 - Small cost on the dark digit sets (MNIST -1.5, KMNIST -1.6). Normalisation also lifts the dense models, so the gap to them barely closes.
-- SPARC-4 still beats the same-shape standard spiking net on all 5 (+5.1 on average); that peer now works on Organs (72.5)
+- SPARC-dev-4 still beats the same-shape standard spiking net on all 5 (+5.1 on average); that peer now works on Organs (72.5)
   but still nearly fails on CIFAR (12.5).
 - Next: a per-data-set choice, or a gentler norm (centre only), could keep the digit-set accuracy.
 
 ### Centre-only input (2026-11-02, `--norm centre`)
 Subtract each pixel's training mean, keep the 0..1 scale. Report: benchmarks/2026-11-02_1443_benchmark-suite_sparc-4-centre_run01.
 
-| SPARC-4 | MNIST | Fashion | KMNIST | Organs | CIFAR | Average |
+| SPARC-dev-4 | MNIST | Fashion | KMNIST | Organs | CIFAR | Average |
 |---|---|---|---|---|---|---|
 | raw | 94.5 | 82.1 | 89.3 | 60.3 | 18.7 | 69.0 |
 | pixel (centre + scale) | 93.0 | 82.3 | 87.7 | 78.1 | 27.7 | 73.8 |
 | centre only | **94.9** | **84.6** | **90.2** | **83.9** | **31.7** | **77.0** |
 
-- Centre-only is best for SPARC-4 on all 5 data sets: the scaling step was what hurt the digit sets.
-- SPARC-4 now beats logistic regression on all 5 and equals the small CNN on Organs (83.9 vs 84.0).
+- Centre-only is best for SPARC-dev-4 on all 5 data sets: the scaling step was what hurt the digit sets.
+- SPARC-dev-4 now beats logistic regression on all 5 and equals the small CNN on Organs (83.9 vs 84.0).
   It ties the dense net in the old SPARC layout on average (77.0 vs 76.9); the same-shape dense net is still ahead (81.7).
-- SPARC-4 beats the same-shape spiking net on all 5 (+4.7 average). Where that net works the gap is small (+0.6 to +2.1); on CIFAR it still fails (13.6).
-- SPARC-3 now only ties its own peer (+0.5), so the SPARC advantage lives mainly in the wide layout.
+- SPARC-dev-4 beats the same-shape spiking net on all 5 (+4.7 average). Where that net works the gap is small (+0.6 to +2.1); on CIFAR it still fails (13.6).
+- SPARC-dev-3 now only ties its own peer (+0.5), so the SPARC advantage lives mainly in the wide layout.
 - Decision (owner, 2026-11-02): centre-only is the default input for SPARC and every benchmark model (`--norm centre`).
   `--norm none` reproduces the raw-input results from before this date; the benchmark refuses to reuse runs with a different input mode.
 
 ### Learning: how the spiking net is trained (2026-11-02)
-SPARC-4 plus one change each, 3 seeds, 3 epochs unless stated. Reports: benchmarks/2026-11-02_1702_benchmark_sparc-4-learning-organamnist_run01
+SPARC-dev-4 plus one change each, 3 seeds, 3 epochs unless stated. Reports: benchmarks/2026-11-02_1702_benchmark_sparc-4-learning-organamnist_run01
 and benchmarks/2026-11-02_1729_benchmark_sparc-4-learning-cifar10_run01.
 
 | Change | Organs | CIFAR |
 |---|---|---|
-| none (SPARC-4) | 83.9 | 31.7 |
+| none (SPARC-dev-4) | 83.9 | 31.7 |
 | cosine learning-rate decay (`--lr-decay cosine`) | 87.8 | 35.4 |
 | 9 epochs + cosine | **92.4** | **37.3** |
 | softer surrogate gradient (`--slope 5`, was 25) | 86.5 | 31.9 |
 | stronger readout (`--readout-scale 15`, was 5) | 82.7 | 27.6 |
 | no activity rule (`--activity 0`) | 83.8 | 32.6 |
 
-- SPARC-4 was under-trained: still improving at epoch 3, with held-out accuracy bouncing about 2 points late on. Cosine decay fixes the bounce.
-- The softer gradient helps on Organs; the stronger readout hurts; the activity rule is neutral. SPARC-5 = SPARC-4 + `--slope 5`.
+- SPARC-dev-4 was under-trained: still improving at epoch 3, with held-out accuracy bouncing about 2 points late on. Cosine decay fixes the bounce.
+- The softer gradient helps on Organs; the stronger readout hurts; the activity rule is neutral. SPARC-dev-5 = SPARC-dev-4 + `--slope 5`.
 
-### SPARC-5, every model with 9 epochs + cosine (2026-11-02)
+### SPARC-dev-5, every model with 9 epochs + cosine (2026-11-02)
 Report: benchmarks/2026-11-02_2030_benchmark-suite_sparc-5_run01.
 
 | Model | MNIST | Fashion | KMNIST | Organs | CIFAR | Average |
 |---|---|---|---|---|---|---|
-| SPARC-5 | 96.2 | 88.3 | 93.1 | 93.4 | 37.8 | 81.7 |
-| SPARC-4 | 96.1 | 88.1 | 92.6 | 92.4 | 37.3 | 81.3 |
+| SPARC-dev-5 | 96.2 | 88.3 | 93.1 | 93.4 | 37.8 | 81.7 |
+| SPARC-dev-4 | 96.1 | 88.1 | 92.6 | 92.4 | 37.3 | 81.3 |
 | standard spiking net 121-36 | 96.4 | 87.5 | 93.3 | 92.5 | 22.8 ±4.5 | 78.5 |
 | dense 121-36 | 96.9 | 88.6 | 95.0 | 93.7 | 44.3 | 83.7 |
 | small CNN | 98.6 | 87.4 | 97.1 | 89.8 | 49.8 | 84.5 |
 
 - With equal training the gap to the same-shape dense net shrinks from 4.7 to 2.0 points on average; on Fashion and Organs it is
-  within 0.3 points, and SPARC-5 beats the small CNN on Organs (93.4 vs 89.8) and Fashion (88.3 vs 87.4).
+  within 0.3 points, and SPARC-dev-5 beats the small CNN on Organs (93.4 vs 89.8) and Fashion (88.3 vs 87.4).
 - The remaining gap is mostly CIFAR (-6.5) and KMNIST (-1.9). The standard spiking net catches up on the digit sets with longer
   training, so SPARC's edge over it is now CIFAR (+15.0), Organs (+0.9) and Fashion (+0.8); MNIST and KMNIST are ties (-0.2).
 
-### SPARC-5 is the reference model (owner, 2026-11-02)
+### SPARC-dev-5 is the reference model (owner, 2026-11-02)
 Default training stays 3 epochs, no learning-rate decay ("not longer training yet").
 Probe of runs/sparc-5-cifar10 and runs/sparc-5-kmnist (3 epochs, seed 1):
 - CIFAR underfits (train 32.9 vs held-out 32.1) and has flattened; KMNIST overfits a little (92.3 vs 89.8) and is still improving.
@@ -388,12 +388,12 @@ Probe of runs/sparc-5-cifar10 and runs/sparc-5-kmnist (3 epochs, seed 1):
 - Answer neurons barely spike (0 to 0.2 per image); fine, since the readout is their voltage.
 - Candidates: cap firing (stop always-on middle neurons), more connections (`--density`), lower first-layer drive (`--gain`).
 
-### SPARC-5 bottleneck fixes, all five data sets (2026-11-02, 3 epochs, 3 seeds)
+### SPARC-dev-5 bottleneck fixes, all five data sets (2026-11-02, 3 epochs, 3 seeds)
 Report: benchmarks/2026-11-02_2321_benchmark-suite_sparc-5-fixes_run01.
 
 | Model | MNIST | Fashion | KMNIST | Organs | CIFAR | Average |
 |---|---|---|---|---|---|---|
-| SPARC-5 | 95.1 | 85.2 | 90.3 | 86.5 | 31.9 | 77.8 |
+| SPARC-dev-5 | 95.1 | 85.2 | 90.3 | 86.5 | 31.9 | 77.8 |
 | s5-cap (firing capped at 100 Hz, `--max-rate 100`) | 94.9 | 85.5 | 91.1 | 85.3 | 31.5 | 77.7 |
 | s5-dense (50% starting connections) | 94.9 | 85.1 | 91.0 | 86.3 | 31.8 | 77.8 |
 | s5-gain (signals x0.6, `--gain 0.6`) | **95.3** | **86.1** | **91.3** | **88.4** | **34.5** | **79.1** |
@@ -408,7 +408,7 @@ Report: benchmarks/2026-11-03_0107_benchmark-suite_sparc-5-gain_run01.
 
 | Model | MNIST | Fashion | KMNIST | Organs | CIFAR | Average |
 |---|---|---|---|---|---|---|
-| SPARC-5 (gain 1) | 95.1 | 85.0 | 90.3 | 86.5 | 32.0 | 77.8 |
+| SPARC-dev-5 (gain 1) | 95.1 | 85.0 | 90.3 | 86.5 | 32.0 | 77.8 |
 | gain 0.6 | 95.4 | 86.2 | 91.2 | 88.6 | 34.6 | 79.2 |
 | gain 0.5 | 95.5 | 86.1 | 91.6 | 88.9 | 34.9 | 79.4 |
 | gain 0.4 | **95.7** | 86.1 | **91.9** | 88.7 | **35.1** | **79.5** |
@@ -420,15 +420,15 @@ Report: benchmarks/2026-11-03_0107_benchmark-suite_sparc-5-gain_run01.
 - Gain 0.3 added (report: benchmarks/2026-11-03_0139_benchmark-suite_sparc-5-gain-03_run01): 95.8 / 86.4 / 91.4 / 88.3 / 35.5, average 79.5,
   the same as 0.4 (same average place, 3.0). The optimum is a flat plateau from 0.3 to 0.5; 0.4 sits in its middle.
 
-### SPARC-6 (owner, 2026-11-03)
-SPARC-6 = SPARC-5 with every signal at 0.4x (`--gain 0.4`), the middle of the 0.3-0.5 plateau.
+### SPARC-dev-6 (owner, 2026-11-03)
+SPARC-dev-6 = SPARC-dev-5 with every signal at 0.4x (`--gain 0.4`), the middle of the 0.3-0.5 plateau.
 Flags: `--rewire guided --move learned --settle --conduction-speed 300 --readout voltage --layers 11x11,6x6
 --bounds 550,1000,1000 --slope 5 --gain 0.4`; benchmark model `sparc-6`. 5-seed result (3 epochs):
-95.7 / 86.1 / 91.9 / 88.7 / 35.1, average 79.5 (SPARC-5 77.8, same-shape dense 81.8).
+95.7 / 86.1 / 91.9 / 88.7 / 35.1, average 79.5 (SPARC-dev-5 77.8, same-shape dense 81.8).
 
 ### Speed (2026-11-03)
-SPARC-5/6 trains at about 0.7 ms per image: ~45x the same-shape dense net, ~5x the standard spiking net, ~4x the small CNN,
-with about the same arithmetic per image (~100k operations). Profile of one SPARC-6 epoch: the 60 one-ms ticks per image
+SPARC-dev-5/6 trains at about 0.7 ms per image: ~45x the same-shape dense net, ~5x the standard spiking net, ~4x the small CNN,
+with about the same arithmetic per image (~100k operations). Profile of one SPARC-dev-6 epoch: the 60 one-ms ticks per image
 (forward ~45%), the backward pass through them (~35%), physics, rewiring and recording (~15%). Each tick is a dozen
 operations on tiny (64 x 168) tensors, so per-operation overhead, not arithmetic, sets the time.
 Changes that cannot alter results, measured (A/B, alternating runs, identical held-out accuracy):
@@ -440,12 +440,12 @@ Changes that cannot alter results, measured (A/B, alternating runs, identical he
 What does move the time is per-step work: batch 128 is 1.5x faster per image than 64 (256 is slower again), and the time
 is proportional to the window (60 ms per image; the standard spiking net uses 30). Both can change accuracy.
 
-### SPARC-6 speed, all five data sets (2026-11-03, 3 epochs, 5 seeds, each run timed alone)
+### SPARC-dev-6 speed, all five data sets (2026-11-03, 3 epochs, 5 seeds, each run timed alone)
 Report: the newest benchmarks/*benchmark-suite_sparc-6-speed_run01. Trained models: checkpoints/sparc-6-speed-*/.
 
 | Model | MNIST | Fashion | KMNIST | Organs | CIFAR | Average | Training time | Speed-up |
 |---|---|---|---|---|---|---|---|---|
-| SPARC-6 | 95.7 | 86.1 | 91.9 | 88.7 | 35.1 | 79.5 | 55 s | 1x |
+| SPARC-dev-6 | 95.7 | 86.1 | 91.9 | 88.7 | 35.1 | 79.5 | 55 s | 1x |
 | batch 128 | 95.4 | 86.4 | 91.4 | 87.9 | 35.1 | 79.2 | 37 s | 1.5x |
 | 30 ms per image | 95.8 | 86.9 | 92.0 | 88.5 | 36.6 | **80.0** | 34 s | 1.6x |
 | both | 95.4 | 86.9 | 91.7 | 88.1 | 36.6 | 79.7 | 21 s | **2.6x** |
@@ -455,19 +455,19 @@ Report: the newest benchmarks/*benchmark-suite_sparc-6-speed_run01. Trained mode
 - Both together: 2.6x faster for +0.2 on average; MNIST -0.3, KMNIST -0.2 and Organs -0.6 are all inside their seed spreads.
 - Batch 128 alone costs a little (-0.3) and is the slower of the two single changes.
 
-### SPARC-7 (owner, 2026-11-03)
-SPARC-7 = SPARC-6 learning from 128 images per step (`--batch 128`) and looking at each image for 30 ms (`--ticks 30`).
+### SPARC-dev-7 (owner, 2026-11-03)
+SPARC-dev-7 = SPARC-dev-6 learning from 128 images per step (`--batch 128`) and looking at each image for 30 ms (`--ticks 30`).
 Flags: `--rewire guided --move learned --settle --conduction-speed 300 --readout voltage --layers 11x11,6x6
 --bounds 550,1000,1000 --slope 5 --gain 0.4 --batch 128 --ticks 30`; benchmark model `sparc-7`.
-5-seed result (3 epochs): 95.4 / 86.9 / 91.7 / 88.1 / 36.6, average 79.7 (SPARC-6 79.5), training 2.6x faster (21 s vs 55 s).
-Every per-data-set difference from SPARC-6 is inside the seed spread. SPARC-6 is kept (git tag sparc-6) to restore or compare.
+5-seed result (3 epochs): 95.4 / 86.9 / 91.7 / 88.1 / 36.6, average 79.7 (SPARC-dev-6 79.5), training 2.6x faster (21 s vs 55 s).
+Every per-data-set difference from SPARC-dev-6 is inside the seed spread. SPARC-dev-6 is kept (git tag sparc-6) to restore or compare.
 
-### Edge neurons (2026-11-03, SPARC-6 base, 3 epochs, 5 seeds, 4 runs at a time)
+### Edge neurons (2026-11-03, SPARC-dev-6 base, 3 epochs, 5 seeds, 4 runs at a time)
 Report: benchmarks/2026-11-03_0416_benchmark-suite_sparc-6-edges_run01.
 
 | Model | MNIST | Fashion | KMNIST | Organs | CIFAR | Average |
 |---|---|---|---|---|---|---|
-| SPARC-6 | 95.7 | 86.1 | 91.9 | 88.7 | 35.1 | 79.5 |
+| SPARC-dev-6 | 95.7 | 86.1 | 91.9 | 88.7 | 35.1 | 79.5 |
 | personal space 150 (`--repulsion-range 150`) | 95.5 | 86.3 | 91.9 | 88.4 | 35.9 | 79.6 |
 | personal space 90 | 95.8 | 86.4 | 91.9 | 88.8 | 35.2 | 79.6 |
 | half the connection pull kept (`--pull-share 0.5`) | 95.5 | 86.2 | 92.1 | 88.3 | 35.8 | 79.6 |
@@ -483,16 +483,16 @@ The lifelike neurons' look at a batch (every tick forward, the learning signal b
 numba routines (sparc/fastspike.py) instead of a dozen PyTorch operations per tick plus autograd; the personal-space
 push is compiled too. Same model: tests check identical spikes, the same answers and gradients for every learned tensor
 (tests/test_fastspike.py, test_fast_repulsion.py); `model.fast = False` runs the original loop.
-- One learning step (batch 128): 21.7 ms -> 7.4 ms. SPARC-7, 3 epochs: 21.8 s -> 11.1 s (dense same shape: 1.4 s).
+- One learning step (batch 128): 21.7 ms -> 7.4 ms. SPARC-dev-7, 3 epochs: 21.8 s -> 11.1 s (dense same shape: 1.4 s).
 - Accuracy, 5 seeds, old engine vs compiled: MNIST 95.43 / 95.38, Fashion 86.88 / 86.57, KMNIST 91.71 / 91.80,
   Organs 88.09 / 87.89, CIFAR 36.58 / 36.46 - all inside the seed spread (float rounding differs over a whole run).
 
-### SPARC-7 speed round 2 (2026-11-03, compiled engine, 5 seeds; times: MNIST, each model alone)
+### SPARC-dev-7 speed round 2 (2026-11-03, compiled engine, 5 seeds; times: MNIST, each model alone)
 Report: the newest benchmarks/*benchmark-suite_sparc-7-speed_run01.
 
 | Model | MNIST | Fashion | KMNIST | Organs | CIFAR | Average | Training time |
 |---|---|---|---|---|---|---|---|
-| SPARC-7 | 95.4 | 86.6 | 91.8 | 87.9 | 36.5 | 79.6 | 11.3 s |
+| SPARC-dev-7 | 95.4 | 86.6 | 91.8 | 87.9 | 36.5 | 79.6 | 11.3 s |
 | 20 ms per image | 95.5 | 86.8 | 91.4 | 86.5 | 36.6 | 79.3 | 9.2 s (1.2x) |
 | batch 256 | 94.7 | 86.4 | 91.1 | 84.7 | 35.2 | 78.5 | 8.6 s (1.3x) |
 | both | 94.7 | 86.2 | 90.5 | 83.1 | 35.0 | 77.9 | 6.7 s (1.7x) |
@@ -501,20 +501,20 @@ Report: the newest benchmarks/*benchmark-suite_sparc-7-speed_run01.
   raised for the bigger batch before ruling it out. 20 ms is close (average -0.3, Organs -1.4 inside a ±1.5 spread).
   Nothing adopted.
 - Retest with the learning rate raised for batch 256 (report: newest *benchmark-suite_sparc-7-rate_run01; times from the
-  fair timing run above): batch 256 + rate 0.006 = 95.3 / 86.9 / 91.5 / 87.2 / 36.6, average 79.5 (SPARC-7 79.6), 8.6 s
+  fair timing run above): batch 256 + rate 0.006 = 95.3 / 86.9 / 91.5 / 87.2 / 36.6, average 79.5 (SPARC-dev-7 79.6), 8.6 s
   (1.3x). 20 ms + batch 256 + rate 0.006 = 95.5 / 86.6 / 91.3 / 87.1 / 36.1, average 79.3, 6.7 s (1.7x); every
-  per-data-set difference from SPARC-7 inside its seed spread. Rate 0.0042 recovers less. The doubled batch needed the
+  per-data-set difference from SPARC-dev-7 inside its seed spread. Rate 0.0042 recovers less. The doubled batch needed the
   doubled rate.
 
-### SPARC-8 (owner, 2026-11-03: "Safe (1.3x)")
-SPARC-8 = SPARC-7 learning from 256 images per step (`--batch 256`) at learning rate 0.006 (`--lr 0.006`, twice the
+### SPARC-dev-8 (owner, 2026-11-03: "Safe (1.3x)")
+SPARC-dev-8 = SPARC-dev-7 learning from 256 images per step (`--batch 256`) at learning rate 0.006 (`--lr 0.006`, twice the
 default, for the doubled batch). Flags: `--rewire guided --move learned --settle --conduction-speed 300 --readout voltage
 --layers 11x11,6x6 --bounds 550,1000,1000 --slope 5 --gain 0.4 --batch 256 --ticks 30 --lr 0.006`; benchmark model
-`sparc-8`. 5 seeds, 3 epochs: 95.3 / 86.9 / 91.5 / 87.2 / 36.6, average 79.5 (SPARC-7 79.6); trains in 8.6 s (SPARC-7
-11.3 s, dense same shape 1.4 s). SPARC-7 is kept (git tag sparc-7). Held back: 20 ms per image (1.7x with it, -0.3).
+`sparc-8`. 5 seeds, 3 epochs: 95.3 / 86.9 / 91.5 / 87.2 / 36.6, average 79.5 (SPARC-dev-7 79.6); trains in 8.6 s (SPARC-dev-7
+11.3 s, dense same shape 1.4 s). SPARC-dev-7 is kept (git tag sparc-7). Held back: 20 ms per image (1.7x with it, -0.3).
 
 ### Profiling the learning step, and engine 2 (2026-11-03)
-`python -m sparc.profile_train` times every stage of a learning step (wall, CPU, cores busy). SPARC-8, per step of 256
+`python -m sparc.profile_train` times every stage of a learning step (wall, CPU, cores busy). SPARC-dev-8, per step of 256
 images, on a quiet machine: compiled ticks forward 4.6 ms, backward 6.6 ms, the rest of forward/backward 2.4 ms, Adam
 0.8 ms, physics 1.2 ms, rewiring 0.6 ms; 14.6 ms in all. No duplicated work (the second personal-space push per step is
 the recorder's, after learning changed the node sizes). Both compiled routines walked all ~1,100 connections on every
@@ -527,7 +527,7 @@ skipped (their surrogate is zero), and connection-strength gradients are added o
 only the order of float additions changes (spikes identical on a captured real batch, gradients within 1e-9).
 - Routines alone: forward 3.9 -> 2.5 ms, backward 6.7 -> 4.1 ms (6 threads); 15.8 -> 9.2 and 30.1 -> 16.3 ms on one.
 - Training, MNIST 3 epochs, each run alone, alternating old/new: 7.7 s -> 5.85 s (1.3x); same accuracy (95.4 / 95.5).
-- 5 data sets, 5 seeds (old = the SPARC-8 runs above): 95.3 / 95.3, 86.9 / 86.6, 91.5 / 91.8, 87.2 / 87.3, 36.6 / 35.9;
+- 5 data sets, 5 seeds (old = the SPARC-dev-8 runs above): 95.3 / 95.3, 86.9 / 86.6, 91.5 / 91.8, 87.2 / 87.3, 36.6 / 35.9;
   average 79.5 -> 79.4, every difference inside its seed spread (reports: *benchmark_engine-2-*). Side-by-side times
   (4 workers) don't show the gain: each run starts 6 compiled threads, so 24 share 8 cores. Giving each one thread was
   slower still (14.5 s a run; only 4 cores busy), so that stays as it is.

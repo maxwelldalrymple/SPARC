@@ -17,12 +17,12 @@ from .benchmark_pdf import CHROME, COLORS, name
 from .data import DATASETS
 
 # each SPARC version against the textbook spiking net of the same shape: the comparison that decides the question
-PAIRS = [("sparc-8", "snn-w2", "SPARC-8 vs standard spiking net, 121-36"),
-         ("sparc-7", "snn-w2", "SPARC-7 vs standard spiking net, 121-36"),
-         ("sparc-6", "snn-w2", "SPARC-6 vs standard spiking net, 121-36"),
-         ("sparc-5", "snn-w2", "SPARC-5 vs standard spiking net, 121-36"),
-         ("sparc-4", "snn-w2", "SPARC-4 vs standard spiking net, 121-36"),
-         ("sparc-3", "snn-standard", "SPARC-3 vs standard spiking net, old layout")]
+PAIRS = [("sparc-8", "snn-w2", "SPARC-dev-8 vs standard spiking net, 121-36"),
+         ("sparc-7", "snn-w2", "SPARC-dev-7 vs standard spiking net, 121-36"),
+         ("sparc-6", "snn-w2", "SPARC-dev-6 vs standard spiking net, 121-36"),
+         ("sparc-5", "snn-w2", "SPARC-dev-5 vs standard spiking net, 121-36"),
+         ("sparc-4", "snn-w2", "SPARC-dev-4 vs standard spiking net, 121-36"),
+         ("sparc-3", "snn-standard", "SPARC-dev-3 vs standard spiking net, old layout")]
 ORDER = ["sparc-8", "sparc-7", "s7-w20", "s7-b256", "s7-fast", "s7-b256-lr42", "s7-b256-lr6", "s7-fast-lr42", "s7-fast-lr6", "sparc-6", "s6-b128", "s6-w30", "s6-fast", "s6-r150", "s6-r90", "s6-pull", "s6-lateral", "s6-lat-pull", "s5-cap", "s5-dense", "s5-gain", "s5-gain5", "s5-gain4", "s5-gain3", "sparc-4", "sparc-3", "sparc-2", "snn-w2", "snn-standard", "mlp-w2", "mlp-layout", "logistic", "mlp-128", "cnn"]
 SHORT = {"mnist": "MNIST", "fashion": "Fashion", "kmnist": "KMNIST", "organamnist": "Organs (CT)", "cifar10": "CIFAR-10"}
 
@@ -96,7 +96,7 @@ def findings(sets, models, acc, place):
                        f"(from {min(gaps) * 100:+.1f} to {max(gaps) * 100:+.1f}).")
     if "sparc-4" in acc and "sparc-3" in acc:
         gains = [acc["sparc-4"][d]["mean"] - acc["sparc-3"][d]["mean"] for d in sets]
-        out.append(f"The wide layout (SPARC-4 over SPARC-3) changes accuracy by {sum(gains) / len(gains) * 100:+.1f} "
+        out.append(f"The wide layout (SPARC-dev-4 over SPARC-dev-3) changes accuracy by {sum(gains) / len(gains) * 100:+.1f} "
                    f"points on average, and helps on {sum(g > 0 for g in gains)} of {len(sets)} data sets.")
     spiking = [m for m in models if m.startswith(("sparc", "snn", "s2-", "s5-", "l4-"))]  # variants count too
     if spiking:

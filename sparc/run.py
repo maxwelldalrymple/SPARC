@@ -30,7 +30,7 @@ from .plasticity import GROWTH_RATE, StructuralPlasticity, activity, settle_scal
 from .recorder import RunRecorder
 
 
-MODEL = "SPARC-1"  # Spatial Physics-driven Adaptive-spiking Rewiring Circuit, the current model version
+MODEL = "SPARC-dev-1"  # Spatial Physics-driven Adaptive-spiking Rewiring Circuit, the current model version
 
 
 def parse_layers(text: str) -> list[LayerSpec]:
@@ -93,12 +93,12 @@ def main() -> None:
     parser.add_argument("--growth", type=float, default=GROWTH_RATE,
                         help="rewiring: how readily firing neurons grow new connections (0 = never)")
     parser.add_argument("--no-prune", action="store_true", help="rewiring: never remove unused connections")
-    # SPARC-2 experiments: physics that follows the learning signal
+    # SPARC-dev-2 experiments: physics that follows the learning signal
     parser.add_argument("--rewire", choices=["usage", "guided"], default="usage",
-                        help="usage: grow at random from firing neurons, prune little-used links (SPARC-1); guided: grow "
+                        help="usage: grow at random from firing neurons, prune little-used links (SPARC-dev-1); guided: grow "
                              "where the error says a link would help (starting at weight 0), prune the weakest")
     parser.add_argument("--move", choices=["weights", "learned"], default="weights",
-                        help="weights: nodes pulled by their connection weights (SPARC-1); learned: the error moves the "
+                        help="weights: nodes pulled by their connection weights (SPARC-dev-1); learned: the error moves the "
                              "nodes (through distance-dependent signal strength); collisions and personal space stay")
     parser.add_argument("--readout", choices=["spikes", "voltage"], default="spikes",
                         help="lifelike: read the answer from spike counts (most spikes wins) or the answer neurons' charge")
@@ -205,7 +205,7 @@ def main() -> None:
         motion = RandomDrift(net, speed=args.speed, seed=args.seed)
     recorder = RunRecorder(f"runs/{name}", net)
     recorder.meta["seed"] = args.seed
-    # which model this run is: SPARC-1 is the lifelike, moving, rewiring network; other settings are variants
+    # which model this run is: SPARC-dev-1 is the lifelike, moving, rewiring network; other settings are variants
     full = args.neuron == "realistic" and args.motion == "dynamics" and not args.no_train and (args.growth > 0 or not args.no_prune)
     experiment = (args.rewire != "usage" or args.move != "weights" or args.settle or args.readout != "spikes"
                   or args.gain != 1.0 or args.conduction_speed != 100.0 or args.layer_reach != 1)
@@ -213,12 +213,12 @@ def main() -> None:
     core3 = sparc2 and args.conduction_speed == 300 and args.readout == "voltage"
     wide = (args.layers or "").replace(" ", "") == "11x11,6x6"  # the wide 121-36 layout
     sparc3 = core3 and args.gain == 1.0
-    sparc4 = sparc3 and wide  # SPARC-3 in the wide layout
-    sparc5 = sparc4 and args.slope == 5  # SPARC-4 with the softer surrogate gradient
-    sparc6 = core3 and wide and args.slope == 5 and args.gain == 0.4  # SPARC-5 with weaker signals
-    sparc7 = sparc6 and args.batch == 128 and args.ticks == 30  # SPARC-6, 128 images per step, 30 ms per image
-    sparc8 = sparc6 and args.batch == 256 and args.ticks == 30 and args.lr == 0.006  # SPARC-7, 256 per step, rate x2
-    version = "SPARC-8" if sparc8 else "SPARC-7" if sparc7 else "SPARC-6" if sparc6 else "SPARC-5" if sparc5 else "SPARC-4" if sparc4 else "SPARC-3" if sparc3 else "SPARC-2" if sparc2 else MODEL
+    sparc4 = sparc3 and wide  # SPARC-dev-3 in the wide layout
+    sparc5 = sparc4 and args.slope == 5  # SPARC-dev-4 with the softer surrogate gradient
+    sparc6 = core3 and wide and args.slope == 5 and args.gain == 0.4  # SPARC-dev-5 with weaker signals
+    sparc7 = sparc6 and args.batch == 128 and args.ticks == 30  # SPARC-dev-6, 128 images per step, 30 ms per image
+    sparc8 = sparc6 and args.batch == 256 and args.ticks == 30 and args.lr == 0.006  # SPARC-dev-7, 256 per step, rate x2
+    version = "SPARC-dev-8" if sparc8 else "SPARC-dev-7" if sparc7 else "SPARC-dev-6" if sparc6 else "SPARC-dev-5" if sparc5 else "SPARC-dev-4" if sparc4 else "SPARC-dev-3" if sparc3 else "SPARC-dev-2" if sparc2 else MODEL
     exact = sparc3 or sparc6 or sparc7 or sparc8 or (sparc2 and args.conduction_speed == 100.0 and args.readout == "spikes" and args.gain == 1.0)
     recorder.meta["model"] = (version if exact or not experiment else f"{version} variant") if full else f"{MODEL} variant"
     recorder.meta["experiment"] = {"rewire": args.rewire, "move": args.move, "settle": args.settle,

@@ -295,7 +295,7 @@ function clearRun() {
 function modelName(manifest) {
   if (manifest.model) return manifest.model;
   const full = manifest.neurons && manifest.physics?.mode === "dynamics" && manifest.rewiring;
-  return full ? "SPARC-1" : "SPARC-1 variant";
+  return full ? "SPARC-dev-1" : "SPARC-dev-1 variant";
 }
 
 // the name shown for each node: E (exposed) or H (hidden) in front of its id, e.g. EA0, HB2; the
@@ -514,7 +514,7 @@ function showBoxInUi() {
   arrows?.setScheme(ui.arrowScheme.value);
   showSchemeLegend();
   ui.run.value = run.name;
-  // the model of the box you're in, under the tool's name (SPARC-1, SPARC-2 candidate, ...)
+  // the model of the box you're in, under the tool's name (SPARC-dev-1, SPARC-dev-2 candidate, ...)
   document.querySelector(".brand .subtitle").textContent = `${modelName(manifest)} · ${classesOf(manifest).title}`;
   ui.edges.max = String(e);
   ui.edges.value = String(edgesShown);

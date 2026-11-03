@@ -33,34 +33,34 @@ COLORS = {  # peers blue, SPARC and its ablations red (lighter = more switched o
 TIER_NOTES = {
     "Peers": "the fair competition: the same kind and size of network, the same data",
     "Ablations": "SPARC with parts switched off, to show what each one costs or adds",
-    "Candidates": "the newest versions: SPARC-4 (the wide layout), SPARC-3 (and with a 120 ms window), SPARC-2",
-    "Sweep": "SPARC-2 plus one change each: the SPARC-3 candidates",
+    "Candidates": "the newest versions: SPARC-dev-4 (the wide layout), SPARC-dev-3 (and with a 120 ms window), SPARC-dev-2",
+    "Sweep": "SPARC-dev-2 plus one change each: the SPARC-dev-3 candidates",
     "Layouts": "the same neurons or fewer, rearranged so many more of them see the image; each with a dense twin",
-    "Experiments": "SPARC-2 candidates: the physics follows the learning signal instead of working against it",
+    "Experiments": "SPARC-dev-2 candidates: the physics follows the learning signal instead of working against it",
     "References": "not competitors: the floor, and what four times the size or built-in image knowledge buys",
 }
 
 
 def name(model, label):
-    if "experiment" in label.lower():  # an experiments run: the model being changed is still SPARC-1
-        label = "SPARC-1"
+    if "experiment" in label.lower():  # an experiments run: the model being changed is still SPARC-dev-1
+        label = "SPARC-dev-1"
     return {"sparc": label, "sparc-static": f"{label}, frozen", "sparc-no-move": f"{label}, no movement",
             "sparc-no-rewire": f"{label}, no rewiring", "snn-standard": "Standard spiking net",
             "mlp-layout": "Dense, SPARC layout", "mlp-128": "Dense 784-128-10", "cnn": "Small CNN",
             "logistic": "Logistic regression", "sparc-guided": "Guided rewiring", "sparc-learned": "Learned movement",
-            "sparc-settle": "Critical period", "sparc-2": "SPARC-2", "sparc-3": "SPARC-3",
-            "sparc-3-long": "SPARC-3, 120 ms window",
-            "sparc-8": "SPARC-8", "sparc-7": "SPARC-7", "sparc-6": "SPARC-6", "sparc-5": "SPARC-5",
-            "s7-w20": "SPARC-7, 20 ms per image", "s7-b256": "SPARC-7, batch 256",
-            "s7-fast": "SPARC-7, 20 ms + batch 256",
-            "s7-b256-lr42": "SPARC-7, batch 256, rate 0.0042", "s7-b256-lr6": "SPARC-7, batch 256, rate 0.006",
-            "s7-fast-lr42": "SPARC-7, 20 ms + batch 256, rate 0.0042", "s7-fast-lr6": "SPARC-7, 20 ms + batch 256, rate 0.006", "s6-b128": "SPARC-6, batch 128", "s6-w30": "SPARC-6, 30 ms per image",
-            "s6-fast": "SPARC-6, batch 128 + 30 ms",
-            "s6-r150": "SPARC-6, personal space 150", "s6-r90": "SPARC-6, personal space 90", "s6-pull": "SPARC-6, half the connection pull kept",
-            "s6-lateral": "SPARC-6, connections within layers", "s6-lat-pull": "SPARC-6, within-layer links + pull", "s5-gain": "SPARC-5, gain 0.6", "s5-gain5": "SPARC-5, gain 0.5", "s5-gain4": "SPARC-5, gain 0.4 (= SPARC-6)",
-            "s5-gain3": "SPARC-5, gain 0.3", "s5-cap": "SPARC-5, 100 Hz cap", "s5-dense": "SPARC-5, 50% connections", "sparc-4": "SPARC-4", "snn-w2": "Standard spiking net, 121-36", "mlp-w2": "Dense, 121-36",
+            "sparc-settle": "Critical period", "sparc-2": "SPARC-dev-2", "sparc-3": "SPARC-dev-3",
+            "sparc-3-long": "SPARC-dev-3, 120 ms window",
+            "sparc-8": "SPARC-dev-8", "sparc-7": "SPARC-dev-7", "sparc-6": "SPARC-dev-6", "sparc-5": "SPARC-dev-5",
+            "s7-w20": "SPARC-dev-7, 20 ms per image", "s7-b256": "SPARC-dev-7, batch 256",
+            "s7-fast": "SPARC-dev-7, 20 ms + batch 256",
+            "s7-b256-lr42": "SPARC-dev-7, batch 256, rate 0.0042", "s7-b256-lr6": "SPARC-dev-7, batch 256, rate 0.006",
+            "s7-fast-lr42": "SPARC-dev-7, 20 ms + batch 256, rate 0.0042", "s7-fast-lr6": "SPARC-dev-7, 20 ms + batch 256, rate 0.006", "s6-b128": "SPARC-dev-6, batch 128", "s6-w30": "SPARC-dev-6, 30 ms per image",
+            "s6-fast": "SPARC-dev-6, batch 128 + 30 ms",
+            "s6-r150": "SPARC-dev-6, personal space 150", "s6-r90": "SPARC-dev-6, personal space 90", "s6-pull": "SPARC-dev-6, half the connection pull kept",
+            "s6-lateral": "SPARC-dev-6, connections within layers", "s6-lat-pull": "SPARC-dev-6, within-layer links + pull", "s5-gain": "SPARC-dev-5, gain 0.6", "s5-gain5": "SPARC-dev-5, gain 0.5", "s5-gain4": "SPARC-dev-5, gain 0.4 (= SPARC-dev-6)",
+            "s5-gain3": "SPARC-dev-5, gain 0.3", "s5-cap": "SPARC-dev-5, 100 Hz cap", "s5-dense": "SPARC-dev-5, 50% connections", "sparc-4": "SPARC-dev-4", "snn-w2": "Standard spiking net, 121-36", "mlp-w2": "Dense, 121-36",
             "snn-w3": "Standard spiking net, 100-36-20", "mlp-w3": "Dense, 100-36-20",
-            "sparc-3-w2": "SPARC-3, 121-36", "sparc-3-w3": "SPARC-3, 100-36-20",
+            "sparc-3-w2": "SPARC-dev-3, 121-36", "sparc-3-w3": "SPARC-dev-3, 100-36-20",
             "s2-gain": "+ stronger firing", "s2-voltage": "+ voltage readout", "s2-fast": "+ faster conduction",
             "s2-window": "+ 120 ms window", "s2-nodale": "+ no Dale's law", "s2-dense": "+ denser start",
             "s2-reach": "+ cross-layer growth"}.get(model, model)
@@ -209,7 +209,7 @@ def findings(data, label):
         best3 = max(newest, key=lambda m: s[m]["mean"])
         vs = [f"{name(m, label)} {pct(s[m]['mean'])} ({pts(best3, m)})" for m in ("snn-standard", "mlp-layout") if m in s]
         out.append(f"<b>{name(best3, label)} reaches {pct(s[best3]['mean'])}</b> (± {s[best3]['sd'] * 100:.1f}), against "
-                   + "; ".join(vs) + (f"; {label} {pct(sparc['mean'])} and SPARC-2 {pct(s['sparc-2']['mean'])}" if "sparc-2" in s else "")
+                   + "; ".join(vs) + (f"; {label} {pct(sparc['mean'])} and SPARC-dev-2 {pct(s['sparc-2']['mean'])}" if "sparc-2" in s else "")
                    + ".")
     peers = [m for m in ("mlp-layout", "snn-standard") if m in s]
     if peers:
@@ -233,7 +233,7 @@ def findings(data, label):
     sweep = [m for m in ("s2-gain", "s2-voltage", "s2-fast", "s2-window", "s2-nodale", "s2-dense", "s2-reach") if m in s]
     if sweep and "sparc-2" in s:
         ranked = sorted(sweep, key=lambda m: -s[m]["mean"])
-        out.append("<b>Each change on top of SPARC-2</b> (" + pct(s["sparc-2"]["mean"]) + "): "
+        out.append("<b>Each change on top of SPARC-dev-2</b> (" + pct(s["sparc-2"]["mean"]) + "): "
                    + "; ".join(f"{name(m, label)[2:]} {pts(m, 'sparc-2')} ({pct(s[m]['mean'])})" for m in ranked) + ".")
         helps = [m for m in ranked if s[m]["mean"] > s["sparc-2"]["mean"]]
         peers = {m: s[m]["mean"] for m in ("snn-standard", "mlp-layout") if m in s}
@@ -350,7 +350,7 @@ ceiling.</li>
 cross-entropy on the answer neurons' spike counts and a keep-alive rule (every neuron fires at least 5 Hz).
 <b>Timing:</b> {html.escape(data.get('timing', 'each model alone'))}, {data.get('threads', '?')} CPU threads, training only.</li>
 </ul>
-<p class="caption">Every benchmark is appended to benchmarks/history.csv, so SPARC-2 and later versions are compared on these
+<p class="caption">Every benchmark is appended to benchmarks/history.csv, so SPARC-dev-2 and later versions are compared on these
 same terms.</p>
 </body></html>"""
 

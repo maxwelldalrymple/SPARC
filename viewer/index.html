@@ -37,9 +37,9 @@
 
   <header id="topbar">
     <button id="toggle-sidebar" class="icon-btn" hidden data-tip="Show or hide the controls.">☰</button>
-    <div class="brand" data-tip="Spatial Neural Inspection Tool: plays back recorded runs so you can see inside a network. The model it shows is SPARC-1 (Spatial Physics-driven Adaptive-spiking Rewiring Circuit).">
+    <div class="brand" data-tip="Spatial Neural Inspection Tool: plays back recorded runs so you can see inside a network. The model it shows is SPARC-dev-1 (Spatial Physics-driven Adaptive-spiking Rewiring Circuit).">
       <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 20.5 7.2v9.6L12 21.5l-8.5-4.7V7.2z"/><path d="M12 12l8.5-4.8M12 12v9.5M12 12 3.5 7.2"/><circle cx="12" cy="12" r="1.7"/></svg>
-      <div><div class="title">Spatial Neural Inspection Tool</div><div class="subtitle">SPARC-1 · MNIST digits</div></div>
+      <div><div class="title">Spatial Neural Inspection Tool</div><div class="subtitle">SPARC-dev-1 · MNIST digits</div></div>
     </div>
     <div class="box-context">
       <span id="box-label" class="box-chip" data-tip="Which box the menu, timeline and charts are showing. Click another box in the scene to switch."></span>
@@ -86,7 +86,7 @@
         <label class="switch" data-tip="Show or hide the hidden-layer nodes (red): the layers in between. Their connections and names hide with them."><input id="show-hidden" type="checkbox" checked><span>Hidden nodes</span></label>
         <label class="switch" data-tip="Show or hide the network nodes' names: E (exposed) or H (hidden), then letters for its place in the layer and the layer number, e.g. EA0, HB2. Shortcut: L."><input id="show-labels" type="checkbox"><span>Node names</span></label>
         <label class="switch" data-tip="Show or hide the output nodes' names (0-9, the answers), separately from the other labels. Only visible while Output nodes is on. Shortcut: U."><input id="show-output-labels" type="checkbox" checked><span>Answer names</span></label>
-        <label class="switch" data-tip="A label floating above this box with the model it holds and the run's name, e.g. SPARC-1 · mnist."><input id="show-box-label" type="checkbox"><span>Box label</span></label>
+        <label class="switch" data-tip="A label floating above this box with the model it holds and the run's name, e.g. SPARC-dev-1 · mnist."><input id="show-box-label" type="checkbox"><span>Box label</span></label>
         <label class="switch" data-tip="The box's outline: its edges, and the red face where the image comes in when you're inside it. Off: just the network, floating."><input id="show-box-outline" type="checkbox" checked><span>Box outline</span></label>
         <label class="switch" data-tip="The selected cell's own X, Y and Z axes at its origin corner (the low corner of the box), in the axis gizmo's colours; they turn with the cell."><input id="show-axes-marker" type="checkbox" checked><span>Axes at the corner</span></label>
       </div>

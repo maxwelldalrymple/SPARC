@@ -1,6 +1,6 @@
 """Where a training run's time goes, part by part: every stage of a learning step timed on its own.
 
-    python -m sparc.profile_train [--epochs 1] [--data mnist] [sparc.run flags ...]   (default: SPARC-8)
+    python -m sparc.profile_train [--epochs 1] [--data mnist] [sparc.run flags ...]   (default: SPARC-dev-8)
 
 Each stage is timed with wall-clock time (how long it took) and CPU time (how much processor work it used): CPU time
 divided by wall time says how many cores the stage really kept busy (about 1 = one core, below 1 = waiting, above 1 =

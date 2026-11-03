@@ -27,7 +27,7 @@ Models:
 
 Results go to benchmarks/: a report (.md) and the raw numbers (.json) named
 <date>_<time>_benchmark_<label>_runNN, and one row per model and seed appended to benchmarks/history.csv,
-so every version (SPARC-1, SPARC-2, ...) can be compared over time.
+so every version (SPARC-dev-1, SPARC-dev-2, ...) can be compared over time.
 """
 
 import argparse
@@ -70,69 +70,69 @@ DESCRIPTIONS = {
     "sparc-no-move": "SPARC neurons and rewiring, but the nodes never move",
     "sparc-no-rewire": "SPARC neurons and movement, but no rewiring",
     "sparc-static": "SPARC neurons frozen in place, no rewiring",
-    # experiments: SPARC-2 candidates, physics that follows the learning signal
+    # experiments: SPARC-dev-2 candidates, physics that follows the learning signal
     "sparc-guided": "SPARC with guided rewiring: grow where the error says (starting at 0), prune the weakest",
     "sparc-learned": "SPARC with learned movement: the error moves the neurons (collisions and personal space stay)",
     "sparc-settle": "SPARC with a critical period: rewiring and movement fade; strong links consolidate",
     "sparc-2": "SPARC with all three: guided rewiring, learned movement, critical period",
-    # SPARC-3: SPARC-2 plus the sweep's winners
-    "sparc-3": "SPARC-3: SPARC-2 + 3x faster conduction (myelin) + answer read from the answer neurons' charge",
-    "s6-b128": "SPARC-6 learning from 128 images per step instead of 64 (fewer, bigger steps: faster)",
-    "s6-w30": "SPARC-6 looking at each image for 30 ms instead of 60 (half the simulated time: faster)",
-    "s6-fast": "SPARC-6 with both: 128 images per step and 30 ms per image",
-    "s6-r150": "SPARC-6 whose personal space reaches 150 instead of 300 (half the outward shove on a layer's edge)",
-    "s6-r90": "SPARC-6 whose personal space reaches 90 instead of 300 (only the nearest neighbours push)",
-    "s6-pull": "SPARC-6 keeping half of the connections' pull while the error moves the nodes (holds each layer together)",
-    "s6-lateral": "SPARC-6 with connections within each layer too (20% of the pairs, nearest likeliest), as in cortex",
-    "s6-lat-pull": "SPARC-6 with both: connections within each layer, and half of the connections' pull kept",
-    "sparc-8": "SPARC-8: SPARC-7 learning from 256 images per step at learning rate 0.006 (1.3x faster)",
-    "sparc-7": "SPARC-7: SPARC-6 learning from 128 images per step and looking at each for 30 ms (2.6x faster)",
-    "s7-w20": "SPARC-7 looking at each image for 20 ms instead of 30",
-    "s7-b256": "SPARC-7 learning from 256 images per step instead of 128",
-    "s7-fast": "SPARC-7 with both: 20 ms per image and 256 images per step",
-    "s7-b256-lr42": "SPARC-7, batch 256, learning rate 0.0042 (x1.4: the usual rule for a doubled batch with Adam)",
-    "s7-b256-lr6": "SPARC-7, batch 256, learning rate 0.006 (x2: scaled with the batch)",
-    "s7-fast-lr42": "SPARC-7, 20 ms + batch 256, learning rate 0.0042",
-    "s7-fast-lr6": "SPARC-7, 20 ms + batch 256, learning rate 0.006",
-    "sparc-6": "SPARC-6: SPARC-5 with weaker signals (x0.4), so the first layer no longer fires near flat out",
-    "sparc-5": "SPARC-5: SPARC-4 with a softer surrogate gradient (slope 5); pair with --lr-decay cosine",
-    "l4-cos": "SPARC-4 with a cooling learning rate (cosine to zero by the last step)",
-    "l4-long": "SPARC-4 trained 3x longer (9 epochs) with a cooling learning rate",
-    "l4-slope5": "SPARC-4 with a softer surrogate gradient (slope 5 instead of 25)",
-    "l4-scale15": "SPARC-4 with a stronger answer readout (score = charge x 15 instead of 5)",
-    "l4-act0": "SPARC-4 without the keep-neurons-alive rule",
-    "s5-cap": "SPARC-5 whose keep-alive rule also caps every neuron at 100 Hz (no always-on neurons)",
-    "s5-dense": "SPARC-5 starting with 50% of possible connections instead of 20%",
-    "s5-gain": "SPARC-5 with weaker signals (x0.6): the first layer no longer fires near flat out",
-    "s5-gain5": "SPARC-5 with weaker signals (x0.5)",
-    "s5-gain4": "SPARC-5 with weaker signals (x0.4)",
-    "s5-gain3": "SPARC-5 with weaker signals (x0.3)",
-    "sparc-4": "SPARC-4: SPARC-3 in a wide layout, 121-36 (157 neurons, fewer than 158)",
-    "sparc-3-long": "SPARC-3 looking at each image for 120 ms instead of 60",
-    # sweep: SPARC-2 plus one change each (SPARC-3 candidates)
-    "s2-gain": "SPARC-2 with stronger signals (x2.5): neurons fire more, finer spike counts",
-    "s2-voltage": "SPARC-2 reading the answer from the answer neurons' charge, not spike counts",
-    "s2-fast": "SPARC-2 with 3x faster conduction (myelin): shorter delays",
-    "s2-window": "SPARC-2 looking at each image for 120 ms instead of 60",
-    "s2-nodale": "SPARC-2 without Dale's law (a neuron may excite and inhibit)",
-    "s2-dense": "SPARC-2 starting with 50% of possible connections instead of 20%",
-    "s2-reach": "SPARC-2 whose guided growth may make shortcuts to any later layer",
+    # SPARC-dev-3: SPARC-dev-2 plus the sweep's winners
+    "sparc-3": "SPARC-dev-3: SPARC-dev-2 + 3x faster conduction (myelin) + answer read from the answer neurons' charge",
+    "s6-b128": "SPARC-dev-6 learning from 128 images per step instead of 64 (fewer, bigger steps: faster)",
+    "s6-w30": "SPARC-dev-6 looking at each image for 30 ms instead of 60 (half the simulated time: faster)",
+    "s6-fast": "SPARC-dev-6 with both: 128 images per step and 30 ms per image",
+    "s6-r150": "SPARC-dev-6 whose personal space reaches 150 instead of 300 (half the outward shove on a layer's edge)",
+    "s6-r90": "SPARC-dev-6 whose personal space reaches 90 instead of 300 (only the nearest neighbours push)",
+    "s6-pull": "SPARC-dev-6 keeping half of the connections' pull while the error moves the nodes (holds each layer together)",
+    "s6-lateral": "SPARC-dev-6 with connections within each layer too (20% of the pairs, nearest likeliest), as in cortex",
+    "s6-lat-pull": "SPARC-dev-6 with both: connections within each layer, and half of the connections' pull kept",
+    "sparc-8": "SPARC-dev-8: SPARC-dev-7 learning from 256 images per step at learning rate 0.006 (1.3x faster)",
+    "sparc-7": "SPARC-dev-7: SPARC-dev-6 learning from 128 images per step and looking at each for 30 ms (2.6x faster)",
+    "s7-w20": "SPARC-dev-7 looking at each image for 20 ms instead of 30",
+    "s7-b256": "SPARC-dev-7 learning from 256 images per step instead of 128",
+    "s7-fast": "SPARC-dev-7 with both: 20 ms per image and 256 images per step",
+    "s7-b256-lr42": "SPARC-dev-7, batch 256, learning rate 0.0042 (x1.4: the usual rule for a doubled batch with Adam)",
+    "s7-b256-lr6": "SPARC-dev-7, batch 256, learning rate 0.006 (x2: scaled with the batch)",
+    "s7-fast-lr42": "SPARC-dev-7, 20 ms + batch 256, learning rate 0.0042",
+    "s7-fast-lr6": "SPARC-dev-7, 20 ms + batch 256, learning rate 0.006",
+    "sparc-6": "SPARC-dev-6: SPARC-dev-5 with weaker signals (x0.4), so the first layer no longer fires near flat out",
+    "sparc-5": "SPARC-dev-5: SPARC-dev-4 with a softer surrogate gradient (slope 5); pair with --lr-decay cosine",
+    "l4-cos": "SPARC-dev-4 with a cooling learning rate (cosine to zero by the last step)",
+    "l4-long": "SPARC-dev-4 trained 3x longer (9 epochs) with a cooling learning rate",
+    "l4-slope5": "SPARC-dev-4 with a softer surrogate gradient (slope 5 instead of 25)",
+    "l4-scale15": "SPARC-dev-4 with a stronger answer readout (score = charge x 15 instead of 5)",
+    "l4-act0": "SPARC-dev-4 without the keep-neurons-alive rule",
+    "s5-cap": "SPARC-dev-5 whose keep-alive rule also caps every neuron at 100 Hz (no always-on neurons)",
+    "s5-dense": "SPARC-dev-5 starting with 50% of possible connections instead of 20%",
+    "s5-gain": "SPARC-dev-5 with weaker signals (x0.6): the first layer no longer fires near flat out",
+    "s5-gain5": "SPARC-dev-5 with weaker signals (x0.5)",
+    "s5-gain4": "SPARC-dev-5 with weaker signals (x0.4)",
+    "s5-gain3": "SPARC-dev-5 with weaker signals (x0.3)",
+    "sparc-4": "SPARC-dev-4: SPARC-dev-3 in a wide layout, 121-36 (157 neurons, fewer than 158)",
+    "sparc-3-long": "SPARC-dev-3 looking at each image for 120 ms instead of 60",
+    # sweep: SPARC-dev-2 plus one change each (SPARC-dev-3 candidates)
+    "s2-gain": "SPARC-dev-2 with stronger signals (x2.5): neurons fire more, finer spike counts",
+    "s2-voltage": "SPARC-dev-2 reading the answer from the answer neurons' charge, not spike counts",
+    "s2-fast": "SPARC-dev-2 with 3x faster conduction (myelin): shorter delays",
+    "s2-window": "SPARC-dev-2 looking at each image for 120 ms instead of 60",
+    "s2-nodale": "SPARC-dev-2 without Dale's law (a neuron may excite and inhibit)",
+    "s2-dense": "SPARC-dev-2 starting with 50% of possible connections instead of 20%",
+    "s2-reach": "SPARC-dev-2 whose guided growth may make shortcuts to any later layer",
     # references: not competitors - the floor, and what more size or built-in image knowledge buys
     "logistic": "one dense layer 784 -> 10 (the floor)",
     "mlp-128": "dense relu net 784 -> 128 -> 10 (4x the size)",
-    "sparc-3-w3": "SPARC-3, wide first layer: 100-36-20 (156 neurons, fewer than 158)",
+    "sparc-3-w3": "SPARC-dev-3, wide first layer: 100-36-20 (156 neurons, fewer than 158)",
     "mlp-w3": "dense relu net, the same wide layout (100-36-20 -> 10)",
-    "sparc-3-w2": "SPARC-3, wider first layer, two layers: 121-36 (157 neurons)",
+    "sparc-3-w2": "SPARC-dev-3, wider first layer, two layers: 121-36 (157 neurons)",
     "mlp-w2": "dense relu net, the same layout (121-36 -> 10)",
-    "snn-w3": "standard spiking net in the wide layout 100-36-20 (the fair peer for SPARC-3-w3)",
-    "snn-w2": "standard spiking net in the layout 121-36 (the fair peer for SPARC-3-w2)",
+    "snn-w3": "standard spiking net in the wide layout 100-36-20 (the fair peer for SPARC-dev-3-w3)",
+    "snn-w2": "standard spiking net in the layout 121-36 (the fair peer for SPARC-dev-3-w2)",
     "cnn": "small convolutional net (built-in image knowledge: the ceiling)",
 }
-LEARNING = ["l4-cos", "l4-long", "l4-slope5", "l4-scale15", "l4-act0"]  # how SPARC-4 learns: one change each
-SPEED = ["s6-b128", "s6-w30", "s6-fast"]  # SPARC-6 made faster: one change each, then both together
-SPEED7 = ["s7-w20", "s7-b256", "s7-fast", "s7-b256-lr42", "s7-b256-lr6", "s7-fast-lr42", "s7-fast-lr6"]  # SPARC-7 made faster still: one change each, then both
-EDGES = ["s6-r150", "s6-r90", "s6-pull", "s6-lateral", "s6-lat-pull"]  # SPARC-6 without the outward shove on each layer's edge neurons
-BOTTLENECKS = ["s5-cap", "s5-dense", "s5-gain", "s5-gain5", "s5-gain4", "s5-gain3"]  # SPARC-5 plus one fix each, from the probe of its runs
+LEARNING = ["l4-cos", "l4-long", "l4-slope5", "l4-scale15", "l4-act0"]  # how SPARC-dev-4 learns: one change each
+SPEED = ["s6-b128", "s6-w30", "s6-fast"]  # SPARC-dev-6 made faster: one change each, then both together
+SPEED7 = ["s7-w20", "s7-b256", "s7-fast", "s7-b256-lr42", "s7-b256-lr6", "s7-fast-lr42", "s7-fast-lr6"]  # SPARC-dev-7 made faster still: one change each, then both
+EDGES = ["s6-r150", "s6-r90", "s6-pull", "s6-lateral", "s6-lat-pull"]  # SPARC-dev-6 without the outward shove on each layer's edge neurons
+BOTTLENECKS = ["s5-cap", "s5-dense", "s5-gain", "s5-gain5", "s5-gain4", "s5-gain3"]  # SPARC-dev-5 plus one fix each, from the probe of its runs
 TIERS = {
     "Peers": ["mlp-layout", "snn-standard"],
     "Ablations": ["sparc", "sparc-no-move", "sparc-no-rewire", "sparc-static"],
@@ -353,7 +353,7 @@ def main() -> None:
                         help="learning-rate schedule for every model (SPARC and the baselines alike)")
     parser.add_argument("--epochs", type=int, default=3)
     parser.add_argument("--batch", type=int, default=64)
-    parser.add_argument("--label", default="SPARC-1", help="the SPARC version being benchmarked (saved with the results)")
+    parser.add_argument("--label", default="SPARC-dev-1", help="the SPARC version being benchmarked (saved with the results)")
     parser.add_argument("--threads", type=int, default=4, help="CPU threads every model gets (the same for all)")
     parser.add_argument("--workers", type=int, default=1,
                         help="SPARC runs at a time, each on one core at low priority (accuracy is identical; training "

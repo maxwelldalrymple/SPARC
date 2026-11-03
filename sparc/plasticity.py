@@ -13,7 +13,7 @@ Every frame, after learning:
     frame. A neuron's last incoming or outgoing connection is never removed, so signal always has a
     path. Connections made by collisions follow the same rules.
 
-Guided rewiring (rule="guided", SPARC-2 experiment): growth follows the learning signal. A new connection
+Guided rewiring (rule="guided", SPARC-dev-2 experiment): growth follows the learning signal. A new connection
 grows from a firing neuron to the nearby neuron (previous, same or next layer) whose input the loss most wants
 changed: score = source firing rate x the target's error (its bias gradient) x exp(-distance / REACH). It starts
 at weight 0, so it changes nothing until learning finds a use for it (as in RigL). The same number of the
