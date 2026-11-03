@@ -532,3 +532,19 @@ only the order of float additions changes (spikes identical on a captured real b
   (4 workers) don't show the gain: each run starts 6 compiled threads, so 24 share 8 cores. Giving each one thread was
   slower still (14.5 s a run; only 4 cores busy), so that stays as it is.
 - Old engine: git tag sparc-8 (and the PyTorch loop, `model.fast = False`).
+
+### The wide comparison (owner, 2026-11-03: "make sure the model I'm using is actually good")
+15 models on 12 data sets, 3 epochs, 3 seeds (seven data sets at once on one core each, to finish within the owner's
+hour); speed and size from MNIST with each model alone. Report: newest benchmarks/*wide-comparison_15-models-12-sets*
+(`python -m sparc.wide_report`). New data sets: EMNIST letters, SVHN (Hugging Face mirror, converted once), OCTMNIST,
+BloodMNIST, DermaMNIST, OrganCMNIST, PneumoniaMNIST. New models: SPARC-dev-8 frozen, tiny depthwise CNN, row GRU, linear
+SVM, 5-nearest-neighbours, random forest, gradient-boosted trees. Average accuracy: boosted trees 83.4, forest 81.4, CNN
+80.9, dense 121-36 79.6, dense 784-128 79.6, GRU 77.7, SPARC-dev-6 77.1, dev-7 77.0, dev-8 frozen 76.6, dev-8 76.5,
+depthwise CNN 75.6, kNN 75.2, standard SNN 68.8, logistic 66.0, linear SVM 65.3.
+- SPARC-dev-8 is 10th of 15. Best spiking model (dev-6, then dev-7 and dev-8, all inside seed noise of each other
+  except dev-6 clearly ahead of dev-8 on 3 sets). +7.7 over the standard spiking net of its shape (which collapses on
+  SVHN and CIFAR-10); -3.1 against the dense net of its shape (clearly worse on 7 sets, level on 5).
+- Frozen (no movement, no rewiring) is level with full SPARC-dev-8 (76.6 vs 76.5) and trains faster (3.9 s vs 4.8 s):
+  on this budget, the physics and rewiring cost speed and add no accuracy.
+- Speed (MNIST, alone): SPARC-dev-8 trains in 4.8 s (dense same shape 1.4 s, CNN 17.7 s, boosted trees 70 s) and
+  predicts in 0.012 ms per image (dense 0.0003 ms: about 40x faster).

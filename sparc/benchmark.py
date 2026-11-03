@@ -283,6 +283,23 @@ def count_macs(model: nn.Module) -> int:
     return macs
 
 
+def count_units(model: nn.Module) -> int:
+    """Neurons: every value a dense layer or convolution puts out for one image (pooling and activations add none),
+    and a recurrent net's state units."""
+    units = 0
+
+    def hook(module, inputs, output):
+        nonlocal units
+        units += output[0].numel()
+
+    handles = [m.register_forward_hook(hook) for m in model.modules() if isinstance(m, (nn.Linear, nn.Conv2d))]
+    with torch.no_grad():
+        model(torch.zeros(1, 784))
+    for h in handles:
+        h.remove()
+    return units + sum(m.hidden_size for m in model.modules() if isinstance(m, nn.GRU))
+
+
 def train_baseline(name, seed, epochs, batch, images, labels, norm="centre", lr_decay="none"):
     """Train one baseline exactly like sparc.run --dataset feeds SPARC; held-out accuracy after each epoch."""
     if name == "knn":
@@ -327,7 +344,7 @@ def train_baseline(name, seed, epochs, batch, images, labels, norm="centre", lr_
         "loss": round(nn.functional.cross_entropy(logits, y_val).item(), 5),
         "params": sum(p.numel() for p in model.parameters()),
         "ops": ops, "ms_per_image": round(train_seconds / seen * 1000, 4), "seconds": round(train_seconds, 1),
-        "predict_ms_per_image": round(predict / len(x_val) * 1000, 4),
+        "predict_ms_per_image": round(predict / len(x_val) * 1000, 4), "neurons": count_units(model),
     }
 
 
@@ -344,7 +361,7 @@ def trees(name, seed, images, labels, norm="centre"):
     x = pixels(images, pool, norm)
     y = labels.astype(np.int64)
     if name == "forest":
-        model = RandomForestClassifier(n_estimators=100, n_jobs=-1, random_state=seed)
+        model = RandomForestClassifier(n_estimators=100, n_jobs=torch.get_num_threads(), random_state=seed)
     else:
         model = HistGradientBoostingClassifier(max_iter=100, early_stopping=False, random_state=seed)
     start = time.perf_counter()
@@ -456,7 +473,7 @@ def finish_sparc(job, keep):
         "accuracy": v["accuracy"][-1], "per_epoch": per_epoch, "loss": v["loss"][-1],
         "params": params, "ops": ops, "ms_per_image": round(t["train_seconds"] / t["train_images"] * 1000, 4),
         "seconds": round(t["train_seconds"], 1), "wall_seconds": round(seconds, 1),
-        "predict_ms_per_image": v.get("ms_per_image", [None])[-1],
+        "predict_ms_per_image": v.get("ms_per_image", [None])[-1], "neurons": nodes,
     }
 
 
@@ -559,7 +576,9 @@ def write_results(results, models, seeds, args, started):
             "ops": round(statistics.mean(results[m][s]["ops"] for s in seeds)),
             "ms_per_image": statistics.mean(results[m][s]["ms_per_image"] for s in seeds),
             "seconds": statistics.mean(results[m][s]["seconds"] for s in seeds),
-            "per_epoch": [statistics.mean(results[m][s]["per_epoch"][e] for s in seeds) for e in range(args.epochs)],
+            # models that learn in one go (nearest neighbours, trees) have one score: it stands for every epoch
+            "per_epoch": [statistics.mean(results[m][s]["per_epoch"][min(e, len(results[m][s]["per_epoch"]) - 1)] for s in seeds)
+                          for e in range(args.epochs)],
         }
     for s in summary.values():  # efficiency: accuracy points per 1,000 learned numbers and per million operations
         s["acc_per_k_params"] = s["mean"] * 100 / (s["params"] / 1000)
