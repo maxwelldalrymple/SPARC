@@ -122,10 +122,12 @@
     <details class="section">
       <summary data-tip="Forces and collisions moving the nodes.">Physics</summary>
       <div class="section-body">
-        <label class="switch" data-tip="Show each node's resultant vector: the sum of every connection's pull on it (pull strength = size of the connection's weight). The arrow points where the node moves next; longer = stronger pull, relative to the strongest node this frame. Colour and arrowhead size = how fast the node is actually moving (pull divided by mass), slow to fast along the Arrow colours scheme (log scale, this frame); bigger head = faster. Only for runs that record resultants. Shortcut: V."><input id="show-resultants" type="checkbox"><span>Force arrows</span></label>
+        <label class="switch" data-tip="Show each node's resultant vector: the sum of every connection's pull on it (pull strength = size of the connection's weight). The arrow points where the node moves next; longer = stronger pull (against this frame's strongest node, or one scale for the whole run: see Arrow length). Colour and arrowhead size = how fast the node is actually moving (pull divided by mass), slow to fast along the Arrow colours scheme (log scale, this frame); bigger head = faster. Only for runs that record resultants. Shortcut: V."><input id="show-resultants" type="checkbox"><span>Force arrows</span></label>
         <label class="field" data-tip="Colour scheme for the resultant arrows, from the slowest moving node (left end of the bar) to the fastest (right end). Pick whichever makes fast and slow easiest to tell apart."><span>Arrow colours</span>
           <select id="arrow-scheme"></select></label>
         <span id="arrow-legend" class="legend" aria-hidden="true"></span>
+        <label class="field" data-tip="How long an arrow is. Relative: against the strongest pull in this frame, so the longest arrow is always the strongest node now, but lengths can't be compared between frames (one big outlier shrinks every other arrow). Absolute: one scale for the whole run, so a longer arrow is a stronger pull in any frame; set so 99% of the run's arrows fit, the rare stronger ones are drawn at the longest length."><span>Arrow length</span>
+          <select id="arrow-length" data-box-setting><option value="relative">Relative (this frame)</option><option value="absolute">Absolute (whole run)</option></select></label>
         <label class="switch" data-tip="Flash at the exact point where two nodes hit each other. Each flash grows and fades over a few frames. Only for runs with collision physics. Shortcut: K."><input id="show-flashes" type="checkbox"><span>Collision flashes</span></label>
       </div>
     </details>

@@ -1,6 +1,6 @@
 // Resultant vector arrows: one arrow per node, pointing where the node is being pulled.
-// Arrow length is relative to the strongest resultant in the frame, so the longest arrow is the
-// node with the strongest pull right now.
+// Arrow length: relative (the default) to the strongest resultant in the frame, so the longest arrow is the
+// node with the strongest pull right now; or absolute, against one reference for the whole run (`reference`).
 // Arrow colour is how fast the node is actually moving this frame (its pull divided by its mass),
 // along a slow -> fast colour scheme (SPEED_SCHEMES; picked in the viewer). Fast arrows also get
 // bigger heads, so speed reads from size as well as colour. Speeds can differ by 100x, so both use a
@@ -78,7 +78,8 @@ export class ResultantArrows {
 
   // current: interpolated positions (N*3); resultant: this frame's resultants (N*3);
   // speed: how far each node moves this frame (N); shown: per-node 1/0 for drawn nodes, or null for all
-  update(current, resultant, speed, shown) {
+  // reference: absolute mode's scale (a force that gets the longest arrow), or null for relative to this frame
+  update(current, resultant, speed, shown, reference = null) {
     const n = this.n;
     const draws = (i) => !this.pinned[i] && (!shown || shown[i]);
     let maxMag = 1e-9;
@@ -110,7 +111,7 @@ export class ResultantArrows {
       schemeColor(this.stops, t, this.color);
 
       // start at the node's surface so the arrow doesn't hide inside the sphere
-      const length = this.radius * 2.5 + (this.maxLength * mag) / maxMag;
+      const length = this.radius * 2.5 + this.maxLength * Math.min(mag / (reference ?? maxMag), 1);
       this.dir.set(x / mag, y / mag, z / mag);
       const sx = current[i * 3] + this.dir.x * this.radius;
       const sy = current[i * 3 + 1] + this.dir.y * this.radius;

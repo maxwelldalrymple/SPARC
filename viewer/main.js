@@ -199,6 +199,22 @@ async function loadRun(name) {
     fit: fitBoxes(positions.subarray((manifest.frames - 1) * manifest.nodes * 3), manifest) };
 }
 
+// absolute arrow length: one force for the whole run gets the longest arrow, the 99th percentile of every moving
+// node's force over all frames (so a single outlier, like the first learning push, doesn't shrink the rest)
+function arrowReference(run) {
+  if (run.arrowRef == null) {
+    const { nodes } = run.manifest, r = run.resultants, pinned = run.manifest.layers.map((l) => l.kind === "output");
+    const mags = [];
+    for (let i = 0; i < r.length / 3; i++) {
+      if (pinned[run.manifest.node_layer[i % nodes]]) continue;
+      mags.push(Math.hypot(r[i * 3], r[i * 3 + 1], r[i * 3 + 2]));
+    }
+    mags.sort((a, b) => a - b);
+    run.arrowRef = mags[Math.floor(mags.length * 0.99)] || 1;
+  }
+  return run.arrowRef;
+}
+
 // the box as drawn: from the furthest nodes shown on each side in the last frame (where the viewer opens) plus 20% of
 // that span as padding on each side, so the outline hugs the network instead of the simulation's full space.
 // Two fits: with the answer row, and without it (it is hidden by default, and would pad only the right side)
@@ -955,7 +971,8 @@ function updateScene() {
         const dx = positions[b] - positions[a], dy = positions[b + 1] - positions[a + 1], dz = positions[b + 2] - positions[a + 2];
         nodeSpeed[i] = Math.sqrt(dx * dx + dy * dy + dz * dz);
       }
-      arrows.update(current, run.resultants.subarray(f0 * n * 3, (f0 + 1) * n * 3), nodeSpeed, shown);
+      arrows.update(current, run.resultants.subarray(f0 * n * 3, (f0 + 1) * n * 3), nodeSpeed, shown,
+        el("arrow-length").value === "absolute" ? arrowReference(run) : null);
     }
   }
 
