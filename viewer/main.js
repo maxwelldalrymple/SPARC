@@ -2135,7 +2135,10 @@ function turnCell(box, angle) {
 }
 gizmo.onSpin = (axis, power) => {
   if (!selected) return;
-  selected.spin = { axis: axis.dir.clone().normalize(), name: axis.name, power, angle: 0, base: (selected.turned ?? IDENTITY).clone() };
+  // a new spin always starts from the cell's own straight position, so it turns squarely about the axis you picked;
+  // whatever turn an earlier spin left it at is dropped, never added on top
+  selected.spin = { axis: axis.dir.clone().normalize(), name: axis.name, power, angle: 0, base: IDENTITY.clone() };
+  selected.turned = null;
   gizmo.showSpin(selected.spin);
   squareUpTo(axis.dir);
 };
