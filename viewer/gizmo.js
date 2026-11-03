@@ -122,6 +122,7 @@ export class AxisGizmo {
   }
 
   setSpin(on) {
+    if (on) this.onSpinStart?.(this.spinAxis?.dir ?? null); // centre on the cell, square up to the axis (main.js)
     this.spinning = on;
     this.bar.hidden = !on;
     this.axisLabel.textContent = this.spinAxis ? `Spin about ${this.spinAxis.name}` : "Spin";

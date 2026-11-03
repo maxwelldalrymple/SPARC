@@ -1639,7 +1639,8 @@ function stepGlide(dt) {
   if (glide.toView) { // swing around the target at the same distance into the new view, turning the whole
     // camera (its up too), so it arrives level, never flipped
     const q = new THREE.Quaternion().slerpQuaternions(glide.fromView, glide.toView, k);
-    camera.position.set(0, 0, glide.distance).applyQuaternion(q).add(glide.fromTarget);
+    controls.target.lerpVectors(glide.fromTarget, glide.toTarget, k); // (the middle may move too: see spin start)
+    camera.position.set(0, 0, glide.distance).applyQuaternion(q).add(controls.target);
     camera.up.set(0, 1, 0).applyQuaternion(q);
     camera.quaternion.copy(q);
   } else {
@@ -1972,7 +1973,7 @@ function loop() {
   stepGlide(dt);
   controls.update();
   fadeGhosts();
-  const spin = gizmo.spinAngle(dt);
+  const spin = glide ? 0 : gizmo.spinAngle(dt); // a spin waits for the view to settle onto its axis
   if (spin > BLUR_STEP) renderSpin(spin);
   else {
     if (spin) gizmo.spinBy(spin);
@@ -1980,6 +1981,33 @@ function loop() {
   }
   gizmo.update();
 }
+
+// starting a spin: the view centres on the cell (its middle, so it turns in place rather than swinging around some
+// other point) and squares up to the axis: side-on with the axis straight up the screen, or, when you were already
+// looking along the axis, straight down it. No axis (spin about the screen's vertical): just centre on the cell.
+gizmo.onSpinStart = (axis) => {
+  const box = selected ?? boxes[0];
+  if (!box?.state.pickMesh) return;
+  scene.updateMatrixWorld();
+  const centre = new THREE.Box3().setFromObject(box.state.pickMesh).getCenter(new THREE.Vector3());
+  const distance = camera.position.distanceTo(controls.target);
+  const view = camera.position.clone().sub(controls.target).normalize();
+  let toView = camera.quaternion.clone();
+  if (axis) {
+    const along = view.dot(axis);
+    let dir, up;
+    if (Math.abs(along) > 0.9) { // looking down the axis: straight down it, up on the nearest axis
+      dir = axis.clone().multiplyScalar(Math.sign(along));
+      up = AXIS_UPS.filter((a) => Math.abs(a.dot(dir)) < 0.5).reduce((b, a) => (a.dot(camera.up) > b.dot(camera.up) ? a : b));
+    } else { // side-on: the axis straight up the screen
+      dir = view.clone().addScaledVector(axis, -along).normalize();
+      up = axis.clone().multiplyScalar(camera.up.dot(axis) < 0 ? -1 : 1);
+    }
+    toView.setFromRotationMatrix(new THREE.Matrix4().lookAt(dir.multiplyScalar(distance), new THREE.Vector3(), up));
+  }
+  glide = { fromPos: camera.position.clone(), fromTarget: controls.target.clone(), toTarget: centre, t: 0, distance,
+    fromView: camera.quaternion.clone(), toView };
+};
 
 // A fast spin, drawn so it reads: each frame holds every in-between angle of the turn it covers (no jumping, which
 // strobes and looks like it turns the wrong way or about another axis). Each pixel keeps its brightest value over
