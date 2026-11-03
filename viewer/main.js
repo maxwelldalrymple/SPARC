@@ -19,6 +19,7 @@ import { VectorSpacePanel } from "./vectorSpace.js";
 import { Dashboard } from "./dashboard.js";
 import { classesOf } from "./classes.js";
 import { setupRail } from "./rail.js";
+import { AxisGizmo } from "./gizmo.js";
 
 const RECORDED_FPS = 30;
 // all colours come from the palette (palette.js)
@@ -396,6 +397,15 @@ function buildRun() {
     new THREE.LineBasicMaterial({ color: P.box }),
   );
   boundsBox.position.set(bx / 2, by / 2, bz / 2);
+  // the face the image is on (x = low end), outlined red while the box is selected; a child of the outline, so
+  // it follows the box's size and window
+  const [hx, hy, hz] = [bx / 2, by / 2, bz / 2];
+  const imageFace = new THREE.LineLoop(
+    new THREE.BufferGeometry().setFromPoints([[-hy, -hz], [hy, -hz], [hy, hz], [-hy, hz]].map(([y, z]) => new THREE.Vector3(-hx * 1.002, y, z))), // a hair outside, over the blue edges
+    new THREE.LineBasicMaterial({ color: IMAGE_FACE }),
+  );
+  imageFace.visible = false;
+  boundsBox.add(imageFace);
   group.add(boundsBox);
   // an invisible solid box, so clicks in the scene can find which box they hit
   pickMesh = new THREE.Mesh(new THREE.BoxGeometry(bx, by, bz), new THREE.MeshBasicMaterial({ visible: false }));
@@ -574,7 +584,7 @@ function applyWindow() {
     }
   }
   group.traverse((obj) => {
-    if (!obj.material || obj === boundsBox || obj === pickMesh || obj === boxLabel) return;
+    if (!obj.material || obj === boundsBox || obj.parent === boundsBox || obj === pickMesh || obj === boxLabel) return;
     if (labels && obj.parent === labels) return; // names are hidden or shown whole, never cut
     for (const m of Array.isArray(obj.material) ? obj.material : [obj.material]) {
       if (m.clippingPlanes !== clipPlanes) {
@@ -1237,10 +1247,15 @@ function setFocus(on) {
   outlineBoxes();
 }
 function outlineBoxes() {
-  for (const b of boxes) b.state.boundsBox?.material.color.copy(focused && b === selected ? SELECTED_EDGE : BOX_EDGE);
+  for (const b of boxes) {
+    const on = focused && b === selected;
+    b.state.boundsBox?.material.color.copy(on ? SELECTED_EDGE : BOX_EDGE);
+    if (b.state.boundsBox?.children[0]) b.state.boundsBox.children[0].visible = on; // the image face, red
+  }
 }
 const LAYOUT_KEY = "sparc.boxes";
 const SELECTED_EDGE = new THREE.Color(P.exposed); // the selected box's outline
+const IMAGE_FACE = "#ff4d4f"; // the selected box's image face
 const BOX_EDGE = new THREE.Color(P.box);
 
 // the working variables above belong to one box at a time: put a box's into them, or take them back
@@ -1564,10 +1579,24 @@ function stepGlide(dt) {
   if (!glide) return;
   glide.t = Math.min(1, glide.t + dt / GLIDE_SECONDS);
   const k = 1 - (1 - glide.t) ** 3; // ease out
-  camera.position.lerpVectors(glide.fromPos, glide.toPos, k);
+  if (glide.turn) { // swing around the target at the same distance (a straight line could pass through it)
+    const q = new THREE.Quaternion().slerpQuaternions(new THREE.Quaternion(), glide.turn, k);
+    camera.position.copy(glide.fromPos).sub(glide.fromTarget).applyQuaternion(q).add(glide.fromTarget);
+  } else {
+    camera.position.lerpVectors(glide.fromPos, glide.toPos, k);
+  }
   controls.target.lerpVectors(glide.fromTarget, glide.toTarget, k);
   if (glide.t >= 1) glide = null;
 }
+// the axis gizmo: view from straight along an axis, same distance, same point in the middle
+const gizmo = new AxisGizmo(camera, controls, (dir) => {
+  if (Math.abs(dir.y) > 0.99) dir.z += 1e-3; // straight down or up: a hair off, so the view keeps an up direction
+  dir.normalize();
+  const target = controls.target.clone();
+  const from = camera.position.clone().sub(target).normalize();
+  glide = { fromPos: camera.position.clone(), fromTarget: target, toTarget: target.clone(), t: 0,
+    turn: new THREE.Quaternion().setFromUnitVectors(from, dir) };
+});
 renderer.domElement.addEventListener("pointerdown", () => { glide = null; }); // grabbing the view stops the glide
 
 // double-click a ghost: add a box there with a run in it; double-click a box: centre on it
@@ -1855,6 +1884,7 @@ function loop() {
   controls.update();
   fadeGhosts();
   renderer.render(scene, camera);
+  gizmo.update();
 }
 
 // load a run into a box (replacing what it showed)

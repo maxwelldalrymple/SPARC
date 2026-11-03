@@ -414,3 +414,9 @@ button.primary:disabled { opacity: 0.6; cursor: progress; }
   :root { --side-w: calc(100% - 2 * var(--gap)); --dash-w: calc(100% - 2 * var(--gap)); }
   #stats { display: none; }
 }
+
+/* the axis gizmo: top right of the 3D view, beside the dashboard (or the window edge when it's closed) */
+#axis-gizmo { position: fixed; z-index: 5; top: calc(var(--topbar-h) + var(--gap) * 2); right: calc(var(--gap) * 2 + var(--dash-w));
+  border-radius: 50%; cursor: grab; touch-action: none; transition: right 0.2s ease; }
+#axis-gizmo:active { cursor: grabbing; }
+body.no-dashboard #axis-gizmo, body.no-focus #axis-gizmo { right: var(--gap); }
