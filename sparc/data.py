@@ -124,17 +124,82 @@ NORMS = {"none": "raw brightness, 0..1 (the default until 2026-11-02)", "pixel":
          "centre": "each pixel centred on its training mean, brightness scale kept (default)"}
 
 
-def pixels(images: np.ndarray, pool: int, norm: str = "centre") -> np.ndarray:
+def pixels(images: np.ndarray, pool: int, norm: str = "centre", also: np.ndarray | None = None):
     """Flat float32 inputs (n, 784). 'pixel': subtract each pixel's training mean, divide by its training spread,
-    so a bright data set no longer pushes every first-layer neuron the same way (statistics from the first pool images only)."""
+    so a bright data set no longer pushes every first-layer neuron the same way (statistics from the first pool images only).
+    `also`: more images (a test set) scaled with the same training statistics; then returns (x, also_x)."""
     x = images.reshape(len(images), -1).astype(np.float32) / 255.0
+    a = None if also is None else also.reshape(len(also), -1).astype(np.float32) / 255.0
     if norm == "pixel":
         train = x[:pool]
-        x = (x - train.mean(0)) / np.maximum(train.std(0), 1 / 255)
+        mean, spread = train.mean(0), np.maximum(train.std(0), 1 / 255)
+        x = (x - mean) / spread
+        a = None if a is None else (a - mean) / spread
     elif norm == "centre":
-        x = x - x[:pool].mean(0)
-    return x
+        mean = x[:pool].mean(0)
+        x = x - mean
+        a = None if a is None else a - mean
+    return x if also is None else (x, a)
 
 
 def num_classes(name: str = "mnist") -> int:
     return int(load_dataset(name)[1].max()) + 1
+
+
+# ---------- the official splits, for the final benchmark (2026-11-03) ----------
+# Each data set's own training and test images (MNIST: the original 60,000 / 10,000, not the Kaggle 42,000). The
+# test images are only ever used for the final score. The validation images that decide when training stops are
+# MedMNIST's own validation split, or for the others the last VALIDATION of a fixed shuffle (seed 0) of the training
+# split. Sources: DESIGN.md (MNIST: the CVDF mirror of the original files; test sets of the Hugging Face mirrors were
+# converted like their training sets, bilinear shrink to 28 x 28, which reproduces the earlier copies exactly).
+VALIDATION = 5_000
+MEDMNIST = ("organamnist", "octmnist", "bloodmnist", "dermamnist", "organcmnist", "pneumoniamnist")
+
+
+def _official_raw(name: str):
+    d = DATA_SETS / name
+    if name == "mnist":
+        o = DATA_SETS / "mnist_official"
+        return (_read_idx(o / "train-images-idx3-ubyte.gz"), _read_idx(o / "train-labels-idx1-ubyte.gz"),
+                _read_idx(o / "t10k-images-idx3-ubyte.gz"), _read_idx(o / "t10k-labels-idx1-ubyte.gz"))
+    if name == "fashion":
+        return (_read_idx(d / "train-images-idx3-ubyte.gz"), _read_idx(d / "train-labels-idx1-ubyte.gz"),
+                _read_idx(d / "t10k-images-idx3-ubyte.gz"), _read_idx(d / "t10k-labels-idx1-ubyte.gz"))
+    if name in ("kmnist", "cifar10", "svhn"):
+        train = {"kmnist": "kmnist_train.npz", "cifar10": "cifar10_gray28_train.npz", "svhn": "svhn_gray28_train.npz"}[name]
+        with np.load(d / train) as a, np.load(d / f"{name}_test.npz") as b:
+            return a["images"], a["labels"], b["images"], b["labels"]
+    if name == "emnist":
+        import gzip
+        z = zipfile.ZipFile(d / "gzip.zip")
+        read = lambda part: _read_idx_bytes(gzip.decompress(z.read(f"gzip/emnist-letters-{part}-ubyte.gz")))
+        return (read("train-images-idx3").transpose(0, 2, 1), read("train-labels-idx1") - 1,
+                read("test-images-idx3").transpose(0, 2, 1), read("test-labels-idx1") - 1)
+    raise ValueError(name)
+
+
+def _read_idx_bytes(data: bytes) -> np.ndarray:
+    dims = data[3]
+    shape = [int.from_bytes(data[4 + 4 * i: 8 + 4 * i], "big") for i in range(dims)]
+    return np.frombuffer(data, dtype=np.uint8, offset=4 + 4 * dims).reshape(shape)
+
+
+def load_official(name: str):
+    """(train_x, train_y, val_x, val_y, test_x, test_y): uint8 images (n, 28, 28) and labels, the official split."""
+    cached = CACHE / f"{name}_official.npz"
+    if cached.exists():
+        with np.load(cached) as f:
+            return tuple(f[k] for k in ("train_x", "train_y", "val_x", "val_y", "test_x", "test_y"))
+    if name in MEDMNIST:
+        with np.load(DATA_SETS / name / f"{name}.npz") as f:
+            parts = [(f[f"{p}_images"], f[f"{p}_labels"].reshape(-1)) for p in ("train", "val", "test")]
+        parts = [(_gray(x) if x.ndim == 4 else x, y) for x, y in parts]
+        (tx, ty), (vx, vy), (sx, sy) = parts
+    else:
+        x, y, sx, sy = _official_raw(name)
+        order = np.random.default_rng(0).permutation(len(x))
+        tx, ty, vx, vy = x[order[:-VALIDATION]], y[order[:-VALIDATION]], x[order[-VALIDATION:]], y[order[-VALIDATION:]]
+    out = [a.astype(np.uint8) for a in (tx, ty, vx, vy, sx, sy)]
+    CACHE.mkdir(exist_ok=True)
+    np.savez_compressed(cached, **dict(zip(("train_x", "train_y", "val_x", "val_y", "test_x", "test_y"), out)))
+    return tuple(out)

@@ -7,6 +7,7 @@
 """
 
 import argparse
+import copy
 import math
 import secrets
 import time
@@ -15,7 +16,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from .data import DATASETS, NORMS, load_dataset, num_classes, pixels
+from .data import DATASETS, NORMS, load_dataset, load_official, num_classes, pixels
 from .model import FALLOFF_SCALE, LOSSES, OPTIMIZERS, SignalModel, Trainer
 from .realistic import V_PEAK, V_RESET, V_REST, RealisticModel
 from .realistic import WINDOW as REALISTIC_WINDOW
@@ -130,6 +131,13 @@ def main() -> None:
     parser.add_argument("--optimizer", choices=OPTIMIZERS,
                         help="sgd: plain gradient descent; momentum: SGD with momentum 0.9; adam: Adam "
                              "(default: sgd for one image, adam for the whole data set)")
+    parser.add_argument("--final", action="store_true",
+                        help="dataset: the final benchmark - learn from the data set's official training split, stop "
+                             "when the validation images stop improving, score the best version on the official test set")
+    parser.add_argument("--patience", type=int, default=3,
+                        help="final: stop after this many epochs without a better validation score (--epochs is the cap)")
+    parser.add_argument("--plateau", type=int, default=2,
+                        help="final: halve the learning rate after this many epochs without a better validation score")
     parser.add_argument("--holdout", type=int, default=2000,
                         help="the last this many training images are never trained on: the held-out test set")
     parser.add_argument("--eval-every", type=int, default=25,
@@ -222,16 +230,24 @@ def main() -> None:
     # 9 epochs with a cooling learning rate (owner, 2026-11-03: "All three changes")
     sparc9 = (sparc2 and args.readout == "voltage" and wide and args.slope == 5 and args.gain == 0.4 and args.batch == 256
               and args.ticks == 30 and args.lr == 0.006 and not args.falloff and args.conduction_speed >= 1e8
-              and args.density == 0.5 and args.epochs == 9 and args.lr_decay == "cosine")
-    version = "SPARC-dev-9" if sparc9 else "SPARC-dev-8" if sparc8 else "SPARC-dev-7" if sparc7 else "SPARC-dev-6" if sparc6 else "SPARC-dev-5" if sparc5 else "SPARC-dev-4" if sparc4 else "SPARC-dev-3" if sparc3 else "SPARC-dev-2" if sparc2 else MODEL
+              and args.density == 0.5 and ((args.epochs == 9 and args.lr_decay == "cosine") or args.final))
+    # SPARC-dev-9 is the release: SPARC-1 (owner, 2026-11-03: "I'm going to stop with number nine")
+    version = "SPARC-1" if sparc9 else "SPARC-dev-8" if sparc8 else "SPARC-dev-7" if sparc7 else "SPARC-dev-6" if sparc6 else "SPARC-dev-5" if sparc5 else "SPARC-dev-4" if sparc4 else "SPARC-dev-3" if sparc3 else "SPARC-dev-2" if sparc2 else MODEL
     exact = sparc9 or sparc3 or sparc6 or sparc7 or sparc8 or (sparc2 and args.conduction_speed == 100.0 and args.readout == "spikes" and args.gain == 1.0)
+    recorder.meta["release"] = version == "SPARC-1"  # not the old, pre-rename SPARC-1 (now SPARC-dev-1)
     recorder.meta["model"] = (version if exact or not experiment else f"{version} variant") if full else f"{MODEL} variant"
     recorder.meta["experiment"] = {"rewire": args.rewire, "move": args.move, "settle": args.settle,
                                    "readout": args.readout, "gain": args.gain, "conduction_speed": args.conduction_speed,
                                    "layer_reach": args.layer_reach}
     trainer = images = labels = None
+    test_images = test_labels = None
     if args.image >= 0 or args.dataset:
-        images, labels = load_dataset(args.data)
+        if args.final:  # official split: training + validation as the pool + held-out rows, the test set apart
+            tx, ty, vx, vy, test_images, test_labels = load_official(args.data)
+            images, labels = np.concatenate([tx, vx]), np.concatenate([ty, vy])
+            args.holdout = len(vx)
+        else:
+            images, labels = load_dataset(args.data)
         if not args.no_train:
             if args.neuron == "realistic":
                 model = RealisticModel(net, window=args.ticks or REALISTIC_WINDOW, gain=args.gain, readout=args.readout,
@@ -271,7 +287,11 @@ def main() -> None:
         if images is not None:
             recorder.set_input_image(images[args.image], labels[args.image], args.image)
 
-    flat = pixels(images, pool, args.norm) if images is not None else None
+    flat = test_flat = None
+    if images is not None and test_images is not None:
+        flat, test_flat = pixels(images, pool, args.norm, also=test_images)
+    elif images is not None:
+        flat = pixels(images, pool, args.norm)
 
     def tensors(rows):
         x = torch.from_numpy(flat[rows])
@@ -396,6 +416,22 @@ def main() -> None:
         k = logits.shape[1]
         val_confusion.append(torch.bincount(ys * k + logits.argmax(dim=1), minlength=k * k).view(k, k).tolist())
 
+    def final_test(m, val_acc, best_epoch, epochs_done):
+        """The best version (by validation accuracy) scored once on the official test images."""
+        m.trace = False
+        xs, ys = torch.from_numpy(test_flat), torch.tensor(test_labels.astype(np.int64))
+        chunks, predict = [], 0.0
+        with torch.no_grad():
+            for i in range(0, len(xs), 500):
+                start = time.perf_counter()
+                chunks.append(m.forward(xs[i:i + 500]))
+                predict += time.perf_counter() - start
+        logits = torch.cat(chunks)
+        return {"test_accuracy": round((logits.argmax(1) == ys).float().mean().item(), 5),
+                "test_loss": round(torch.nn.functional.cross_entropy(logits, ys).item(), 6), "test_images": len(ys),
+                "val_accuracy": val_acc, "best_epoch": best_epoch, "epochs": epochs_done,
+                "predict_ms_per_image": round(predict / len(ys) * 1000, 5)}
+
     # collisions between saved frames, re-timed in saved frames (absolute time, time within the frame)
     pending = []
 
@@ -430,7 +466,8 @@ def main() -> None:
     train_seconds = 0.0
     train_images = 0
     reuse = args.dataset  # dataset: the batch peeked for frame 0 is also the first one learned
-    while steps < total_steps:
+    best_acc, best_epoch, best_model, stall, stopped, epochs_done = -1.0, 0, None, 0, False, 0
+    while steps < total_steps and not stopped:
         if reuse:
             reuse = False
         else:
@@ -468,6 +505,16 @@ def main() -> None:
                 evaluate(frame)
             elif val_x is not None and frame % args.eval_every == 0:
                 evaluate(frame, full=False)
+            if args.final and epoch_end:  # keep the best version; slow down, then stop, once it stops improving
+                epochs_done += 1
+                if val_accs[-1] > best_acc:
+                    best_acc, best_epoch, stall = val_accs[-1], epochs_done, 0
+                    best_model = copy.deepcopy(trainer.model)
+                else:
+                    stall += 1
+                    if stall % args.plateau == 0:
+                        trainer.lr *= 0.5
+                    stopped = stall >= args.patience
     if trainer and isinstance(trainer.model, RealisticModel):
         recorder.meta["neurons"] = {
             "model": "adaptive integrate-and-fire", "window_ms": trainer.model.ticks,
@@ -491,6 +538,7 @@ def main() -> None:
             "loss": losses, "accuracy": accuracies, "confidence": confidences, "probs": probs,
             "grad_norm": grad_norms, "weight_norm": weight_norms,
             "train_seconds": round(train_seconds, 2), "train_images": train_images,
+            "final": final_test(best_model, best_acc, best_epoch, epochs_done) if args.final else None,
             "validation": None if val_x is None else {
                 "size": holdout, "images": val_images, "frames": val_frames, "loss": val_losses, "accuracy": val_accs,
                 "synops_per_image": val_synops, "confusion": val_confusion, "ms_per_image": val_ms},
