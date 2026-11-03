@@ -127,6 +127,12 @@ DESCRIPTIONS = {
     "snn-w3": "standard spiking net in the wide layout 100-36-20 (the fair peer for SPARC-dev-3-w3)",
     "snn-w2": "standard spiking net in the layout 121-36 (the fair peer for SPARC-dev-3-w2)",
     "cnn": "small convolutional net (built-in image knowledge: the ceiling)",
+    # the wide comparison (2026-11-03): more standard models of about the same size
+    "s8-static": "SPARC-dev-8 neurons and wiring, frozen in place, no rewiring (what physics and rewiring add)",
+    "cnn-dw": "tiny depthwise-separable convolutional net (MobileNet-style, 16-32-64 channels, batch norm)",
+    "gru-rows": "recurrent net (GRU, 96 units) reading the image one row at a time, top to bottom",
+    "svm-linear": "linear support vector machine (one hinge-loss layer 784 -> classes)",
+    "knn": "5 nearest neighbours by pixel distance (no learning: remembers every training image)",
 }
 LEARNING = ["l4-cos", "l4-long", "l4-slope5", "l4-scale15", "l4-act0"]  # how SPARC-dev-4 learns: one change each
 SPEED = ["s6-b128", "s6-w30", "s6-fast"]  # SPARC-dev-6 made faster: one change each, then both together
@@ -146,13 +152,15 @@ TIERS = {
     "Edges": ["sparc-6", *EDGES],
     "Speed 7": ["sparc-7", *SPEED7],
     "References": ["logistic", "mlp-128", "cnn"],
+    "Wide comparison": ["sparc-8", "sparc-7", "sparc-6", "snn-w2", "s8-static", "logistic", "svm-linear", "knn",
+                        "mlp-w2", "mlp-128", "cnn", "cnn-dw", "gru-rows"],
 }
 TIER_OF = {m: tier for tier, ms in reversed(TIERS.items()) for m in ms}  # a model listed twice keeps its first tier
-BASELINES = ("logistic", "mlp-layout", "mlp-128", "cnn", "mlp-w3", "mlp-w2")
+BASELINES = ("logistic", "mlp-layout", "mlp-128", "cnn", "mlp-w3", "mlp-w2", "cnn-dw", "gru-rows", "svm-linear", "knn")
 SPARC_MODELS = ("snn-standard", "sparc", "sparc-no-move", "sparc-no-rewire", "sparc-static",
                 "sparc-guided", "sparc-learned", "sparc-settle", "sparc-2",
                 "sparc-3", "sparc-3-long", "s2-gain", "s2-voltage", "s2-fast", "s2-window", "s2-nodale", "s2-dense", "s2-reach",
-                "sparc-3-w3", "sparc-3-w2", "snn-w3", "snn-w2", "sparc-4", "sparc-5", "sparc-6", "sparc-7", "sparc-8", *LEARNING, *BOTTLENECKS, *SPEED, *EDGES, *SPEED7)
+                "sparc-3-w3", "sparc-3-w2", "snn-w3", "snn-w2", "sparc-4", "sparc-5", "sparc-6", "sparc-7", "sparc-8", "s8-static", *LEARNING, *BOTTLENECKS, *SPEED, *EDGES, *SPEED7)
 # how each spiking model is run (sparc.run --dataset plus these)
 # the standard spiking net: textbook neurons, every connection, no space or physics
 SNN = ["--neuron", "spiking", "--density", "1", "--falloff", "0", "--motion", "random", "--speed", "0",
@@ -197,13 +205,29 @@ SPARC_FLAGS = {
         "s5-cap": ["--slope", "5", "--max-rate", "100"], "s5-dense": ["--slope", "5", "--density", "0.5"],
         "s5-gain": ["--slope", "5", "--gain", "0.6"], "s5-gain5": ["--slope", "5", "--gain", "0.5"],
         "s5-gain4": ["--slope", "5", "--gain", "0.4"], "s5-gain3": ["--slope", "5", "--gain", "0.3"]}.items()},
+    "s8-static": ["--rewire", "guided", "--settle", "--conduction-speed", "300", "--readout", "voltage", "--layers",
+                  WIDE["w2"][0], "--bounds", WIDE["w2"][1], "--slope", "5", "--gain", "0.4", "--batch", "256", "--ticks",
+                  "30", "--lr", "0.006", "--motion", "random", "--speed", "0", "--growth", "0", "--no-prune"],
     "snn-standard": SNN,
     **{f"snn-{k}": [*SNN, "--layers", layers, "--bounds", box] for k, (layers, box, _) in WIDE.items()},
 }
 
 
+class RowGRU(nn.Module):
+    """A GRU that reads the 28 x 28 image one row (28 pixels) per step and answers from its last state."""
+
+    def __init__(self, classes: int, hidden: int = 96):
+        super().__init__()
+        self.gru = nn.GRU(28, hidden, batch_first=True)
+        self.head = nn.Linear(hidden, classes)
+
+    def forward(self, x):
+        _, h = self.gru(x.view(-1, 28, 28))
+        return self.head(h[-1])
+
+
 def baseline(name: str, classes: int = 10) -> nn.Module:
-    if name == "logistic":
+    if name in ("logistic", "svm-linear"):
         return nn.Linear(784, classes)
     if name == "mlp-layout" or name in ("mlp-w3", "mlp-w2"):
         sizes = [784, *(LAYOUT if name == "mlp-layout" else WIDE[name[4:]][2])]
@@ -220,6 +244,17 @@ def baseline(name: str, classes: int = 10) -> nn.Module:
             nn.Conv2d(8, 16, 5), nn.ReLU(), nn.MaxPool2d(2),  # 12 -> 8 -> 4
             nn.Flatten(), nn.Linear(16 * 4 * 4, 64), nn.ReLU(), nn.Linear(64, classes),
         )
+    if name == "cnn-dw":
+        def separable(a, b):  # one filter per channel, then a 1 x 1 mix
+            return [nn.Conv2d(a, a, 3, padding=1, groups=a), nn.Conv2d(a, b, 1), nn.BatchNorm2d(b), nn.ReLU()]
+        return nn.Sequential(
+            nn.Unflatten(1, (1, 28, 28)),
+            nn.Conv2d(1, 16, 3, padding=1), nn.BatchNorm2d(16), nn.ReLU(), nn.MaxPool2d(2),  # 28 -> 14
+            *separable(16, 32), nn.MaxPool2d(2),  # 14 -> 7
+            *separable(32, 64), nn.AdaptiveAvgPool2d(1), nn.Flatten(), nn.Linear(64, classes),
+        )
+    if name == "gru-rows":
+        return RowGRU(classes)
     raise ValueError(name)
 
 
@@ -235,6 +270,9 @@ def count_macs(model: nn.Module) -> int:
             k = module.kernel_size[0] * module.kernel_size[1] * module.in_channels // module.groups
             macs += output[0].numel() * k
 
+    for m in model.modules():
+        if isinstance(m, nn.GRU):  # 28 steps, three gates, each from the row and from the state
+            macs += 28 * 3 * (m.input_size + m.hidden_size) * m.hidden_size
     handles = [m.register_forward_hook(hook) for m in model.modules() if isinstance(m, (nn.Linear, nn.Conv2d))]
     with torch.no_grad():
         model(torch.zeros(1, 784))
@@ -245,7 +283,10 @@ def count_macs(model: nn.Module) -> int:
 
 def train_baseline(name, seed, epochs, batch, images, labels, norm="centre", lr_decay="none"):
     """Train one baseline exactly like sparc.run --dataset feeds SPARC; held-out accuracy after each epoch."""
+    if name == "knn":
+        return nearest_neighbours(images, labels, norm)
     torch.manual_seed(seed)
+    loss_fn = nn.functional.multi_margin_loss if name == "svm-linear" else nn.functional.cross_entropy
     model = baseline(name, int(labels.max()) + 1)
     ops = count_macs(model)
     opt = torch.optim.Adam(model.parameters(), lr=BASELINE_LR)
@@ -267,19 +308,46 @@ def train_baseline(name, seed, epochs, batch, images, labels, norm="centre", lr_
                 opt.param_groups[0]["lr"] = BASELINE_LR * 0.5 * (1 + math.cos(math.pi * step / total))
             step += 1
             opt.zero_grad()
-            nn.functional.cross_entropy(model(x_all[rows]), y_all[rows]).backward()
+            loss_fn(model(x_all[rows]), y_all[rows]).backward()
             opt.step()
             seen += len(rows)
         train_seconds += time.perf_counter() - start
         model.eval()
         with torch.no_grad():
+            start = time.perf_counter()
             logits = model(x_val)
+            predict = time.perf_counter() - start
         per_epoch.append(round((logits.argmax(1) == y_val).float().mean().item(), 5))
     return {
         "accuracy": per_epoch[-1], "per_epoch": per_epoch,
         "loss": round(nn.functional.cross_entropy(logits, y_val).item(), 5),
         "params": sum(p.numel() for p in model.parameters()),
         "ops": ops, "ms_per_image": round(train_seconds / seen * 1000, 4), "seconds": round(train_seconds, 1),
+        "predict_ms_per_image": round(predict / len(x_val) * 1000, 4),
+    }
+
+
+def nearest_neighbours(images, labels, norm="centre", k=5):
+    """k nearest neighbours: nothing is learned, every training image is kept; each held-out image takes the most
+    common answer among the k closest training images (pixel distance). Same split and inputs as every model."""
+    pool = len(images) - HOLDOUT
+    x_all = torch.from_numpy(pixels(images, pool, norm))
+    y_all = torch.tensor(labels.astype(np.int64))
+    train, y_train, x_val, y_val = x_all[:pool], y_all[:pool], x_all[pool:], y_all[pool:]
+    classes = int(labels.max()) + 1
+    start = time.perf_counter()
+    votes = []
+    for i in range(0, len(x_val), 250):
+        near = torch.cdist(x_val[i:i + 250], train).topk(k, largest=False).indices
+        votes.append(nn.functional.one_hot(y_train[near], classes).sum(1).float())
+    predict = time.perf_counter() - start
+    scores = torch.cat(votes)
+    accuracy = round((scores.argmax(1) == y_val).float().mean().item(), 5)
+    probs = (scores + 1e-3) / (scores + 1e-3).sum(1, keepdim=True)
+    return {
+        "accuracy": accuracy, "per_epoch": [accuracy], "loss": round(nn.functional.nll_loss(probs.log(), y_val).item(), 5),
+        "params": pool * 784, "ops": pool * 784, "ms_per_image": 0.0, "seconds": 0.0,
+        "predict_ms_per_image": round(predict / len(x_val) * 1000, 4),
     }
 
 
@@ -340,6 +408,7 @@ def finish_sparc(job, keep):
         "accuracy": v["accuracy"][-1], "per_epoch": per_epoch, "loss": v["loss"][-1],
         "params": params, "ops": ops, "ms_per_image": round(t["train_seconds"] / t["train_images"] * 1000, 4),
         "seconds": round(t["train_seconds"], 1), "wall_seconds": round(seconds, 1),
+        "predict_ms_per_image": v.get("ms_per_image", [None])[-1],
     }
 
 

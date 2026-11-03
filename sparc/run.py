@@ -314,6 +314,7 @@ def main() -> None:
     # confidence over every image in those batches), and the first image's own answer (probs)
     losses, accuracies, confidences, probs, grad_norms, weight_norms, epochs = [], [], [], [], [], [], []
     val_frames, val_losses, val_accs, val_synops, val_images, val_confusion = [], [], [], [], [], []
+    val_ms = []  # prediction time per held-out image (forward passes only)
 
     def spike_extras(m):
         """The firing of the batch's first image, tick by tick, for the viewer."""
@@ -371,13 +372,16 @@ def main() -> None:
         # synaptic operations (SynOps): every spike, times the connections it travels down - the work a
         # spiking network does per image, counted the way neuromorphic papers count it
         out_degree = torch.bincount(m.net.edge_src, minlength=m.net.num_nodes).float()
-        chunks, synops = [], 0.0
+        chunks, synops, predict = [], 0.0, 0.0
         with torch.no_grad():
             for i in range(0, len(xs), 500):
+                start = time.perf_counter()
                 chunks.append(m.forward(xs[i:i + 500]))
+                predict += time.perf_counter() - start
                 if getattr(m, "last_spikes", None) is not None:
                     synops += float((m.last_spikes.sum(dim=0) * out_degree).sum())
         logits = torch.cat(chunks)
+        val_ms.append(round(predict / len(xs) * 1000, 4))
         val_synops.append(round(synops / len(xs), 1))
         val_frames.append(frame)
         val_images.append(len(xs))
@@ -484,7 +488,7 @@ def main() -> None:
             "train_seconds": round(train_seconds, 2), "train_images": train_images,
             "validation": None if val_x is None else {
                 "size": holdout, "images": val_images, "frames": val_frames, "loss": val_losses, "accuracy": val_accs,
-                "synops_per_image": val_synops, "confusion": val_confusion},
+                "synops_per_image": val_synops, "confusion": val_confusion, "ms_per_image": val_ms},
         }
     recorder.close()
     if args.save_model:
