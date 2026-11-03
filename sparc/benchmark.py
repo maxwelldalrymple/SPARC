@@ -137,12 +137,13 @@ DESCRIPTIONS = {
     "s8-nofall": "SPARC-dev-8 without the distance falloff (a connection's full weight gets through, however long)",
     "s8-grow": "SPARC-dev-8 growing connections 4x as readily (growth 0.6 instead of 0.15)",
     "s8-nosettle": "SPARC-dev-8 without the critical period (rewiring and movement never fade)",
+    "s8-light": "SPARC-dev-8 as the owner meant distance: no falloff, signals at light speed (every delay one tick)",
     "s8-long": "SPARC-dev-8 trained 3x longer (9 epochs) with a cooling learning rate",
     "knn": "5 nearest neighbours by pixel distance (no learning: remembers every training image)",
     "forest": "random forest: 100 decision trees, each from a random sample of images (scikit-learn)",
     "boosted": "gradient-boosted trees: 100 rounds, each tree fixing the last ones' mistakes (scikit-learn; deterministic, so one fit serves every seed)",
 }
-WIRING = ["s8-d50", "s8-d100", "s8-nofall", "s8-grow", "s8-nosettle", "s8-long"]  # SPARC-dev-8, one wiring rule loosened each
+WIRING = ["s8-d50", "s8-d100", "s8-nofall", "s8-grow", "s8-nosettle", "s8-long", "s8-light"]  # SPARC-dev-8, one wiring rule loosened each
 LEARNING = ["l4-cos", "l4-long", "l4-slope5", "l4-scale15", "l4-act0"]  # how SPARC-dev-4 learns: one change each
 SPEED = ["s6-b128", "s6-w30", "s6-fast"]  # SPARC-dev-6 made faster: one change each, then both together
 SPEED7 = ["s7-w20", "s7-b256", "s7-fast", "s7-b256-lr42", "s7-b256-lr6", "s7-fast-lr42", "s7-fast-lr6"]  # SPARC-dev-7 made faster still: one change each, then both
@@ -224,7 +225,8 @@ SPARC_FLAGS = {
     # SPARC-dev-8 with one wiring rule loosened each (2026-11-03: are the rules holding connections back?)
     **{k: [*(f for f in S8 if f != "--settle" or k != "s8-nosettle"), *extra] for k, extra in {
         "s8-d50": ["--density", "0.5"], "s8-d100": ["--density", "1"], "s8-nofall": ["--falloff", "0"],
-        "s8-grow": ["--growth", "0.6"], "s8-nosettle": [], "s8-long": ["--epochs", "9", "--lr-decay", "cosine"]}.items()},
+        "s8-grow": ["--growth", "0.6"], "s8-nosettle": [],
+        "s8-light": ["--falloff", "0", "--conduction-speed", "1e9"], "s8-long": ["--epochs", "9", "--lr-decay", "cosine"]}.items()},
     "snn-standard": SNN,
     **{f"snn-{k}": [*SNN, "--layers", layers, "--bounds", box] for k, (layers, box, _) in WIDE.items()},
 }

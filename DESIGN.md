@@ -548,3 +548,9 @@ depthwise CNN 75.6, kNN 75.2, standard SNN 68.8, logistic 66.0, linear SVM 65.3.
   on this budget, the physics and rewiring cost speed and add no accuracy.
 - Speed (MNIST, alone): SPARC-dev-8 trains in 4.8 s (dense same shape 1.4 s, CNN 17.7 s, boosted trees 70 s) and
   predicts in 0.012 ms per image (dense 0.0003 ms: about 40x faster).
+
+### Distance means delay at light speed, not weaker signals (owner, 2026-11-03)
+"The signal moves at the speed of c, so it should be a negligible difference for small nets" - distance was only meant to
+matter for very large models in a large space (50M+ nodes). The strength falloff (1 / (1 + d / 200), about 40% of each
+weight getting through at the typical length) was never the intent. Test: `s8-light` = SPARC-dev-8 with no falloff and
+light-speed conduction (every delay one tick, the shortest the tick-by-tick simulation allows).
