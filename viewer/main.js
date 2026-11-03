@@ -1071,6 +1071,7 @@ function drawLines(f0, shown) {
 const panel = new CustomPanel(applyCustom);
 const hidePanel = new HidePanel(() => {}); // the scene redraws every frame and asks it for its mask
 const colourPanel = new ColourPanel((text) => hidePanel.resolve(text)); // same picks, each with a colour
+panel.resolvePick = (text) => hidePanel.resolve(text)?.map((i) => run.manifest.node_ids[i]) ?? null; // Groups too
 
 function applyCustom() {
   if (!custom) return;

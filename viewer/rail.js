@@ -29,7 +29,10 @@ const PANELS = [
 
 export function setupRail() {
   const sidebar = document.getElementById("sidebar");
-  const sections = [...sidebar.querySelectorAll(":scope > details.section")];
+  // each button opens the section whose heading is its title (by name, not position, so the page's section order
+  // can differ from the rail's)
+  const all = [...sidebar.querySelectorAll(":scope > details.section")];
+  const sections = PANELS.map((p) => all.find((d) => d.querySelector("summary").textContent.trim() === p.title));
   const rail = document.getElementById("rail");
   const head = document.getElementById("panel-head");
   let open = -1;
@@ -47,6 +50,7 @@ export function setupRail() {
   function show(k) {
     open = k;
     sections.forEach((s, i) => {
+      if (!s) return;
       s.classList.toggle("active", i === k);
       if (i === k) s.open = true;
     });
@@ -59,7 +63,7 @@ export function setupRail() {
     }
   }
   // section headings no longer fold: the rail opens and closes them
-  for (const s of sections) s.querySelector("summary").addEventListener("click", (ev) => ev.preventDefault());
+  for (const s of all) s.querySelector("summary").addEventListener("click", (ev) => ev.preventDefault());
   head.querySelector("button").addEventListener("click", () => show(-1));
   show(-1);
   return { show, isOpen: () => open >= 0 };

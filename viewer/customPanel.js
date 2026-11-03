@@ -1,4 +1,5 @@
-// The Custom connections panel: groups of node names typed one at a time.
+// The Custom connections panel: groups of nodes, typed one or several at a time (comma-separated): node names, or
+// the Nodes panel's picks (a layer L2, a range L1-3, a row or column: L2 row 0, row 0, col 3, a kind: hidden).
 // Holds the groups as names (so they survive switching runs) and reports every change. Every visit starts
 // with none: groups are kept by saving a layout (Layouts menu), not restored on their own.
 
@@ -64,18 +65,28 @@ export class CustomPanel {
     return this.nameOf?.get(id) ?? id;
   }
 
+  // one typed part -> node ids: a node by its shown name (EA0, HB2) or plain id (A0), or a pick covering several
+  // (resolvePick, from the Nodes panel); null if this run has none
+  idsOf(part) {
+    const typed = part.trim().toUpperCase();
+    const id = this.idOf?.get(typed) ?? typed;
+    if (this.nodeIds.has(id) && !/^L\d/.test(typed)) return [id];
+    return this.resolvePick?.(part) ?? null;
+  }
+
   addFromInput() {
     const input = el("cc-input");
-    const typed = input.value.trim().toUpperCase();
-    if (!typed) return;
-    // the shown name (EA0, HB2) or the plain id (A0) both work
-    const id = this.idOf?.get(typed) ?? typed;
+    const parts = input.value.split(",").map((s) => s.trim()).filter(Boolean);
+    if (!parts.length) return;
     const group = this.groups[this.active];
-    if (!this.nodeIds.has(id)) return this.error(`No node called "${typed}" in this run.`);
-    if (group.includes(id)) return this.error(`${this.name(id)} is already in this group.`);
-    group.push(id);
-    input.value = "";
-    this.error("");
+    const bad = [];
+    for (const part of parts) {
+      const ids = this.idsOf(part);
+      if (!ids) bad.push(part);
+      else for (const id of ids) if (!group.includes(id)) group.push(id);
+    }
+    input.value = bad.join(", ");
+    this.error(bad.length ? `Not found in this run: ${bad.join(", ")}` : "");
     this.changed();
   }
 
