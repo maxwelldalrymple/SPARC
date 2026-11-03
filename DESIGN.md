@@ -572,3 +572,14 @@ Combinations (9 epochs, cosine), with the dense net of the same shape also given
 The gap to the dense net falls from 2.4 points (3 epochs each, these sets) to 0.5; SPARC is ahead on Organs, level on
 MNIST and Fashion, behind on KMNIST (-0.7) and CIFAR (-2.5). Light speed helps more with longer training (KMNIST, Organs
 clearly better than dev-8 at 9 epochs). Awaiting the owner's choice (accuracy vs training time).
+
+### SPARC-dev-9 (owner, 2026-11-03: "All three changes", then find where the speed goes)
+SPARC-dev-9 = SPARC-dev-8 + `--falloff 0 --conduction-speed 1e9` (distance is light-speed delay only) + `--density 0.5`
++ `--epochs 9 --lr-decay cosine`; benchmark model `sparc-9`. 5 sets x 5 seeds: 96.9 / 88.6 / 94.2 / 94.3 / 41.8,
+average 83.2 (dense 121-36 at 9 epochs 83.7). Old version: git tag sparc-8-engine2.
+Speed, MNIST, each alone, 9 epochs each: SPARC-dev-9 trains in 23.5 s, the dense net of its shape in 4.6 s (5.1x);
+0.065 vs 0.013 ms per training image; prediction 0.0146 vs 0.0003 ms per image (~50x).
+Per learning step (256 images; profile_train, 3 epochs): compiled backward 6.8 ms (it walks every connection, now
+2,373 instead of 1,114, so it doubled), compiled forward 2.7 ms (spike-driven, so it hardly grew), rest of forward
+1.4 ms (the image's input weights: the dense net does the same multiply), rest of backward 0.9, Adam 1.0, physics 1.7,
+rewiring 0.75, recording 0.6: ~16 ms against the dense net's ~3.3 ms.

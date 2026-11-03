@@ -218,8 +218,13 @@ def main() -> None:
     sparc6 = core3 and wide and args.slope == 5 and args.gain == 0.4  # SPARC-dev-5 with weaker signals
     sparc7 = sparc6 and args.batch == 128 and args.ticks == 30  # SPARC-dev-6, 128 images per step, 30 ms per image
     sparc8 = sparc6 and args.batch == 256 and args.ticks == 30 and args.lr == 0.006  # SPARC-dev-7, 256 per step, rate x2
-    version = "SPARC-dev-8" if sparc8 else "SPARC-dev-7" if sparc7 else "SPARC-dev-6" if sparc6 else "SPARC-dev-5" if sparc5 else "SPARC-dev-4" if sparc4 else "SPARC-dev-3" if sparc3 else "SPARC-dev-2" if sparc2 else MODEL
-    exact = sparc3 or sparc6 or sparc7 or sparc8 or (sparc2 and args.conduction_speed == 100.0 and args.readout == "spikes" and args.gain == 1.0)
+    # SPARC-dev-8 with distance as light-speed delay only (no falloff), half the possible starting connections, and
+    # 9 epochs with a cooling learning rate (owner, 2026-11-03: "All three changes")
+    sparc9 = (sparc2 and args.readout == "voltage" and wide and args.slope == 5 and args.gain == 0.4 and args.batch == 256
+              and args.ticks == 30 and args.lr == 0.006 and not args.falloff and args.conduction_speed >= 1e8
+              and args.density == 0.5 and args.epochs == 9 and args.lr_decay == "cosine")
+    version = "SPARC-dev-9" if sparc9 else "SPARC-dev-8" if sparc8 else "SPARC-dev-7" if sparc7 else "SPARC-dev-6" if sparc6 else "SPARC-dev-5" if sparc5 else "SPARC-dev-4" if sparc4 else "SPARC-dev-3" if sparc3 else "SPARC-dev-2" if sparc2 else MODEL
+    exact = sparc9 or sparc3 or sparc6 or sparc7 or sparc8 or (sparc2 and args.conduction_speed == 100.0 and args.readout == "spikes" and args.gain == 1.0)
     recorder.meta["model"] = (version if exact or not experiment else f"{version} variant") if full else f"{MODEL} variant"
     recorder.meta["experiment"] = {"rewire": args.rewire, "move": args.move, "settle": args.settle,
                                    "readout": args.readout, "gain": args.gain, "conduction_speed": args.conduction_speed,

@@ -17,13 +17,14 @@ from .benchmark_pdf import CHROME, COLORS, name
 from .data import DATASETS
 
 # each SPARC version against the textbook spiking net of the same shape: the comparison that decides the question
-PAIRS = [("sparc-8", "snn-w2", "SPARC-dev-8 vs standard spiking net, 121-36"),
+PAIRS = [("sparc-9", "snn-w2", "SPARC-dev-9 vs standard spiking net, 121-36"),
+         ("sparc-8", "snn-w2", "SPARC-dev-8 vs standard spiking net, 121-36"),
          ("sparc-7", "snn-w2", "SPARC-dev-7 vs standard spiking net, 121-36"),
          ("sparc-6", "snn-w2", "SPARC-dev-6 vs standard spiking net, 121-36"),
          ("sparc-5", "snn-w2", "SPARC-dev-5 vs standard spiking net, 121-36"),
          ("sparc-4", "snn-w2", "SPARC-dev-4 vs standard spiking net, 121-36"),
          ("sparc-3", "snn-standard", "SPARC-dev-3 vs standard spiking net, old layout")]
-ORDER = ["sparc-8", "sparc-7", "s7-w20", "s7-b256", "s7-fast", "s7-b256-lr42", "s7-b256-lr6", "s7-fast-lr42", "s7-fast-lr6", "sparc-6", "s6-b128", "s6-w30", "s6-fast", "s6-r150", "s6-r90", "s6-pull", "s6-lateral", "s6-lat-pull", "s5-cap", "s5-dense", "s5-gain", "s5-gain5", "s5-gain4", "s5-gain3", "sparc-4", "sparc-3", "sparc-2", "snn-w2", "snn-standard", "mlp-w2", "mlp-layout", "logistic", "mlp-128", "cnn"]
+ORDER = ["sparc-9", "sparc-8", "sparc-7", "s7-w20", "s7-b256", "s7-fast", "s7-b256-lr42", "s7-b256-lr6", "s7-fast-lr42", "s7-fast-lr6", "sparc-6", "s6-b128", "s6-w30", "s6-fast", "s6-r150", "s6-r90", "s6-pull", "s6-lateral", "s6-lat-pull", "s5-cap", "s5-dense", "s5-gain", "s5-gain5", "s5-gain4", "s5-gain3", "sparc-4", "sparc-3", "sparc-2", "snn-w2", "snn-standard", "mlp-w2", "mlp-layout", "logistic", "mlp-128", "cnn"]
 SHORT = {"mnist": "MNIST", "fashion": "Fashion", "kmnist": "KMNIST", "organamnist": "Organs (CT)", "cifar10": "CIFAR-10",
          "emnist": "Letters", "svhn": "SVHN", "octmnist": "Retina (OCT)", "bloodmnist": "Blood", "dermamnist": "Skin",
          "organcmnist": "Organs (front)", "pneumoniamnist": "Pneumonia"}

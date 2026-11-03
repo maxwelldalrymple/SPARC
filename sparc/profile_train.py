@@ -1,6 +1,6 @@
 """Where a training run's time goes, part by part: every stage of a learning step timed on its own.
 
-    python -m sparc.profile_train [--epochs 1] [--data mnist] [sparc.run flags ...]   (default: SPARC-dev-8)
+    python -m sparc.profile_train [--epochs 1] [--data mnist] [sparc.run flags ...]   (default: SPARC-dev-9)
 
 Each stage is timed with wall-clock time (how long it took) and CPU time (how much processor work it used): CPU time
 divided by wall time says how many cores the stage really kept busy (about 1 = one core, below 1 = waiting, above 1 =
@@ -15,6 +15,7 @@ from collections import defaultdict
 SPARC_8 = ["--rewire", "guided", "--move", "learned", "--settle", "--conduction-speed", "300", "--readout", "voltage",
            "--layers", "11x11,6x6", "--bounds", "550,1000,1000", "--slope", "5", "--gain", "0.4", "--batch", "256",
            "--ticks", "30", "--lr", "0.006"]
+SPARC_9 = [*SPARC_8, "--falloff", "0", "--conduction-speed", "1e9", "--density", "0.5", "--lr-decay", "cosine"]
 
 stats = defaultdict(lambda: [0, 0.0, 0.0, 0.0])  # label -> calls, wall, cpu, self wall
 stack = []  # (label, start wall, start cpu, wall spent in stages inside it)
@@ -72,7 +73,7 @@ def main() -> None:
     for owner, name, label in stages:
         wrap(owner, name, label)
     argv = sys.argv[1:]
-    extra = argv if any(a.startswith("--rewire") or a == "--layers" for a in argv) else [*SPARC_8, *argv]
+    extra = argv if any(a.startswith("--rewire") or a == "--layers" for a in argv) else [*SPARC_9, *argv]
     if "--epochs" not in extra:
         extra = ["--epochs", "1", *extra]
     sys.argv = ["sparc.run", "--dataset", "--holdout", "2000", "--seed", "1", "--name", "profile-train", *extra]

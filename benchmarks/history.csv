@@ -2265,3 +2265,5 @@ date,label,model,seed,epochs,heldout_accuracy,heldout_loss,params,ops_per_image,
 2026-11-03T14:49,combo-cifar10,mlp-w2,3,9,0.4405,1.58164,99747,99580,0.0124,4.5,side by side,4
 2026-11-03T14:49,combo-cifar10,mlp-w2,4,9,0.431,1.59253,99747,99580,0.0111,4.0,side by side,4
 2026-11-03T14:49,combo-cifar10,mlp-w2,5,9,0.453,1.58809,99747,99580,0.0115,4.2,side by side,4
+2026-11-03T15:08,dev9-timing,sparc-9,1,9,0.969,0.108104,97577,98744,0.0654,23.5,alone,4
+2026-11-03T15:08,dev9-timing,mlp-w2,1,9,0.9705,0.08878,99747,99580,0.0129,4.6,alone,4
