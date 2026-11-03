@@ -1,6 +1,7 @@
 // The axis gizmo in the corner, like Blender's: three coloured axes that turn with the camera. Click a ball to
 // look straight along that axis (X, Y, Z or the opposite side); drag anywhere on it to turn the view around
-// what you're looking at, the same way dragging in the scene does.
+// what you're looking at, freely about every axis (over the top too, never flipping). Double-click it to set the
+// view spinning on its own; a power bar under it sets how fast (all the way left stops it).
 
 import * as THREE from "three";
 
@@ -11,7 +12,7 @@ const AXES = [
   { dir: new THREE.Vector3(0, 0, 1), color: "#5c9dff", label: "Z" },
 ];
 const DRAG_SPEED = 0.012; // radians per px
-const EPS = 1e-4; // straight up or down would leave no "up" direction for the view; stop just short of it
+const MAX_SPIN = 2.5; // radians per second at the power bar's top
 
 export class AxisGizmo {
   // camera, controls (OrbitControls), lookAlong(direction): glide the camera to view from that direction
@@ -21,8 +22,23 @@ export class AxisGizmo {
     this.lookAlong = lookAlong;
     this.canvas = document.createElement("canvas");
     this.canvas.id = "axis-gizmo";
-    this.canvas.dataset.tip = "Click X, Y or Z to look straight along that axis (the plain balls: from the other side). Drag to turn the view.";
-    document.body.appendChild(this.canvas);
+    this.canvas.dataset.tip = "Click X, Y or Z to look straight along that axis (the plain balls: from the other side). Drag to turn the view. Double-click to spin it on its own.";
+    this.wrap = document.createElement("div");
+    this.wrap.id = "axis-gizmo-wrap";
+    this.power = document.createElement("input");
+    this.power.type = "range";
+    this.power.min = "0";
+    this.power.max = "100";
+    this.power.value = "30";
+    this.power.id = "spin-power";
+    this.power.hidden = true;
+    this.power.setAttribute("aria-label", "Spin speed");
+    this.power.dataset.tip = "Spin speed: drag right to spin faster, all the way left to stop. Double-click the axes again to stop.";
+    this.power.addEventListener("input", () => { if (Number(this.power.value) === 0) this.setSpin(false); });
+    this.wrap.append(this.canvas, this.power);
+    document.body.appendChild(this.wrap);
+    this.spinning = false;
+    this.canvas.addEventListener("dblclick", () => this.setSpin(!this.spinning));
     this.balls = [];
     this.hover = null;
     this.dragged = false;
@@ -50,16 +66,34 @@ export class AxisGizmo {
     this.canvas.addEventListener("pointerleave", () => { this.hover = null; });
   }
 
-  // turn the camera around the point it looks at: sideways drag spins around the vertical, up/down tilts
+  // turn the view around the point it looks at, as if rolling a ball: sideways drag turns about the screen's
+  // vertical, up/down about its horizontal; the camera's up turns with it, so it can go over the top without flipping
   orbit(dx, dy) {
-    const target = this.controls.target;
-    const offset = this.camera.position.clone().sub(target);
-    const s = new THREE.Spherical().setFromVector3(offset);
-    s.theta -= dx * DRAG_SPEED;
-    s.phi = THREE.MathUtils.clamp(s.phi - dy * DRAG_SPEED, EPS, Math.PI - EPS);
-    this.camera.position.copy(target).add(new THREE.Vector3().setFromSpherical(s));
-    this.camera.lookAt(target);
+    this.turn(new THREE.Vector3(0, 1, 0), -dx * DRAG_SPEED);
+    this.turn(new THREE.Vector3(1, 0, 0), -dy * DRAG_SPEED);
     this.controls.update();
+  }
+
+  // rotate the camera around the target by `angle` about `screenAxis` (in screen terms: x right, y up)
+  turn(screenAxis, angle) {
+    const target = this.controls.target;
+    const axis = screenAxis.clone().applyQuaternion(this.camera.quaternion).normalize();
+    const q = new THREE.Quaternion().setFromAxisAngle(axis, angle);
+    this.camera.position.sub(target).applyQuaternion(q).add(target);
+    this.camera.up.applyQuaternion(q);
+    this.camera.lookAt(target);
+  }
+
+  setSpin(on) {
+    this.spinning = on;
+    this.power.hidden = !on;
+    if (on && Number(this.power.value) === 0) this.power.value = "30";
+  }
+
+  // auto-spin: every frame, turn about the screen's vertical at the power bar's speed
+  spinStep(dt) {
+    if (!this.spinning || this.drag) return;
+    this.turn(new THREE.Vector3(0, 1, 0), (Number(this.power.value) / 100) * MAX_SPIN * dt);
   }
 
   ballAt(ev) {

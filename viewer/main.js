@@ -5,7 +5,7 @@
 // Nodes are one instanced mesh and connections one line-segment buffer per box, so each is a single draw call.
 
 import * as THREE from "three";
-import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { TrackballControls } from "three/addons/controls/TrackballControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { TextSprite } from "./labels.js";
 import { P } from "./palette.js";
@@ -63,8 +63,14 @@ scene.add(sun);
 const goldReflections = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 
 const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 1, 20000);
-const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true;
+// trackball: the view turns freely about every axis (over the top too, never flipping); left drag turns, right
+// drag or Shift + drag pans, the wheel zooms; a little glide after letting go
+const controls = new TrackballControls(camera, renderer.domElement);
+controls.rotateSpeed = 3;
+controls.zoomSpeed = 1.2;
+controls.panSpeed = 0.8;
+controls.dynamicDampingFactor = 0.15;
+controls.keys = ["", "", "ShiftLeft"]; // [turn, zoom, pan]: holding Shift pans
 
 // side panels stop above the bottom bar, whose height depends on how its controls wrap
 const dashboard = new Dashboard();
@@ -97,6 +103,7 @@ window.addEventListener("resize", () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  controls.handleResize();
   for (const box of boxes) {
     withBox(box, () => {
       custom?.setResolution(window.innerWidth, window.innerHeight);
@@ -981,6 +988,7 @@ function updateScene() {
   }
 
   if (boxLabel) boxLabel.visible = el("show-box-label").checked; // per box (View)
+  if (boundsBox) boundsBox.visible = el("show-box-outline").checked; // the box's outline (and its red image face)
   if (isSel) updateMenus(f0);
 
   edgeLines.visible = ui.showEdges.checked;
@@ -1615,6 +1623,7 @@ function stepGlide(dt) {
   if (glide.turn) { // swing around the target at the same distance (a straight line could pass through it)
     const q = new THREE.Quaternion().slerpQuaternions(new THREE.Quaternion(), glide.turn, k);
     camera.position.copy(glide.fromPos).sub(glide.fromTarget).applyQuaternion(q).add(glide.fromTarget);
+    camera.up.copy(glide.fromUp).applyQuaternion(q); // the whole view turns, so nothing flips on the way
   } else {
     camera.position.lerpVectors(glide.fromPos, glide.toPos, k);
   }
@@ -1623,12 +1632,11 @@ function stepGlide(dt) {
 }
 // the axis gizmo: view from straight along an axis, same distance, same point in the middle
 const gizmo = new AxisGizmo(camera, controls, (dir) => {
-  if (Math.abs(dir.y) > 0.99) dir.z += 1e-3; // straight down or up: a hair off, so the view keeps an up direction
   dir.normalize();
   const target = controls.target.clone();
   const from = camera.position.clone().sub(target).normalize();
   glide = { fromPos: camera.position.clone(), fromTarget: target, toTarget: target.clone(), t: 0,
-    turn: new THREE.Quaternion().setFromUnitVectors(from, dir) };
+    fromUp: camera.up.clone(), turn: new THREE.Quaternion().setFromUnitVectors(from, dir) };
 });
 renderer.domElement.addEventListener("pointerdown", () => { glide = null; }); // grabbing the view stops the glide
 
@@ -1932,6 +1940,7 @@ function loop() {
     advance(dt);
   }
   stepGlide(dt);
+  gizmo.spinStep(dt);
   controls.update();
   fadeGhosts();
   renderer.render(scene, camera);
