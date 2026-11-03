@@ -26,7 +26,7 @@ export class AxisGizmo {
     this.lookAlong = lookAlong;
     this.canvas = document.createElement("canvas");
     this.canvas.id = "axis-gizmo";
-    this.canvas.dataset.tip = "Click X, Y or Z to look straight along that axis (the plain balls: from the other side). Drag to turn the view. Double-click to spin it on its own.";
+    this.canvas.dataset.tip = "Click X, Y or Z to look straight along that axis (the plain balls: from the other side). Drag to turn the view. Double-click a ball to spin the view about that axis, or anywhere else on it to spin about the screen's vertical; double-click again to stop.";
     this.wrap = document.createElement("div");
     this.wrap.id = "axis-gizmo-wrap";
     // the power bar: long, across the top of the view, so the speed can be set finely from crawl to blur
@@ -48,11 +48,20 @@ export class AxisGizmo {
     const stop = document.createElement("button");
     stop.textContent = "Stop";
     stop.addEventListener("click", () => this.setSpin(false));
-    this.bar.append("Spin", this.power, this.speedLabel, stop);
+    this.axisLabel = document.createElement("b");
+    this.bar.append(this.axisLabel, this.power, this.speedLabel, stop);
     this.wrap.append(this.canvas);
     document.body.append(this.wrap, this.bar);
     this.spinning = false;
-    this.canvas.addEventListener("dblclick", () => this.setSpin(!this.spinning));
+    // double-click a ball: spin about that axis (a plain ring: the other way round); elsewhere on it: about the
+    // screen's vertical. Double-clicking again (or Stop) stops it
+    this.spinAxis = null;
+    this.canvas.addEventListener("dblclick", (ev) => {
+      const ball = this.ballAt(ev);
+      if (this.spinning && !ball) return this.setSpin(false);
+      this.spinAxis = ball ? { dir: ball.dir.clone(), name: (ball.positive ? "" : "−") + AXES.find((a) => Math.abs(a.dir.dot(ball.dir)) > 0.5).label } : null;
+      this.setSpin(true);
+    });
     this.balls = [];
     this.hover = null;
     this.dragged = false;
@@ -101,6 +110,7 @@ export class AxisGizmo {
   setSpin(on) {
     this.spinning = on;
     this.bar.hidden = !on;
+    this.axisLabel.textContent = this.spinAxis ? `Spin about ${this.spinAxis.name}` : "Spin";
     if (on && Number(this.power.value) === 0) this.power.value = "520";
     this.showSpeed();
   }
@@ -111,10 +121,17 @@ export class AxisGizmo {
       : rpm > 0 ? `1 turn / ${Math.round(1 / rpm)} min` : "stopped";
   }
 
-  // auto-spin: every frame, turn about the screen's vertical at the power bar's speed
+  // auto-spin: every frame, turn at the power bar's speed about the chosen axis (fixed in the scene), or about the
+  // screen's vertical when none was chosen
   spinStep(dt) {
     if (!this.spinning || this.drag) return;
-    this.turn(new THREE.Vector3(0, 1, 0), spinOf(Number(this.power.value)) * dt);
+    const angle = spinOf(Number(this.power.value)) * dt;
+    if (!this.spinAxis) return this.turn(new THREE.Vector3(0, 1, 0), angle);
+    const target = this.controls.target;
+    const q = new THREE.Quaternion().setFromAxisAngle(this.spinAxis.dir, angle);
+    this.camera.position.sub(target).applyQuaternion(q).add(target);
+    this.camera.up.applyQuaternion(q);
+    this.camera.lookAt(target);
   }
 
   ballAt(ev) {
