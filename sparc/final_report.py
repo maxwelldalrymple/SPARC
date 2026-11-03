@@ -112,7 +112,7 @@ def findings(res, models, sets, timing):
     order = sorted(models, key=lambda m: -average(res, m, sets))
     rk = ranks(res, models, sets)
     out.append(f"SPARC-1 averages {pct(average(res, 'sparc-1', sets))}% on the official test images of {len(sets)} data "
-               f"sets: {order.index('sparc-1') + 1} of {len(models)} models (average place {rk['sparc-1']:.1f}). Best "
+               f"sets: placed {order.index('sparc-1') + 1} of {len(models)} models (average place {rk['sparc-1']:.1f}). Best "
                f"overall: {NAME[order[0]]}, {pct(average(res, order[0], sets))}%.")
     for other, why in (("mlp-w2", "the ordinary dense net of the same shape (121-36, the same neurons)"),
                        ("snn-w2", "the standard spiking net of the same shape"),

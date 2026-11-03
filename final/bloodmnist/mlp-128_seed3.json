@@ -1,0 +1,14 @@
+{
+ "accuracy": 0.7857351899147034,
+ "loss": 0.6400401592254639,
+ "val_accuracy": 0.8049065470695496,
+ "epochs": 16,
+ "best_epoch": 13,
+ "seconds": 1.04874087322969,
+ "ms_per_image": 0.005480918519680209,
+ "predict_ms_per_image": 0.0004374817352947768,
+ "params": 101512,
+ "ops": 101376,
+ "neurons": 136,
+ "ticks": 1
+}

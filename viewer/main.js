@@ -296,6 +296,7 @@ function clearRun() {
 
 // which model a run holds: recorded by sparc.run; older runs are named from how they were made
 function modelName(manifest) {
+  if (manifest.release) return manifest.model; // the release, SPARC-1 (was SPARC-dev-9)
   if (manifest.model) return manifest.model.replace(/^SPARC-(\d)/, "SPARC-dev-$1"); // runs recorded before the rename
   const full = manifest.neurons && manifest.physics?.mode === "dynamics" && manifest.rewiring;
   return full ? "SPARC-dev-1" : "SPARC-dev-1 variant";

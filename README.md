@@ -1,8 +1,9 @@
 # SPARC
 
-**SPARC-1**: **S**patial **P**hysics-driven **A**daptive-spiking **R**ewiring **C**ircuit (named 2026-11-02).
+**SPARC-dev-1**: **S**patial **P**hysics-driven **A**daptive-spiking **R**ewiring **C**ircuit (named 2026-11-02).
 Lifelike spiking neurons placed in 3D space, moved by collision physics, rewiring themselves while they learn.
-Later versions are SPARC-2, SPARC-3, ... (compare them with the benchmark).
+Later versions are SPARC-dev-2, SPARC-dev-3, ... (compare them with the benchmark).
+Released: **SPARC-1** = SPARC-dev-9 (2026-11-03); final benchmark in benchmarks/2026-11-03_1733_final-benchmark_sparc-1_run01.pdf.
 
 The viewer is the **Spatial Neural Inspection Tool**: it plays back recorded runs so you can see inside the
 network (`.venv/bin/python -m sparc.serve`, then http://localhost:8765/viewer/).
@@ -37,7 +38,7 @@ See DESIGN.md (decisions) and BUILD-PLAN.md (milestones).
 
 # benchmark SPARC against basic networks (logistic, dense nets, a small CNN, SPARC frozen in place) on the same
 # split, 3 seeds: report + raw numbers in benchmarks/, one row per model and seed appended to benchmarks/history.csv
-.venv/bin/python -m sparc.benchmark --label SPARC-1
+.venv/bin/python -m sparc.benchmark --label SPARC-dev-1
 .venv/bin/python -m sparc.benchmark --models logistic,sparc --seeds 1 --epochs 1   # a quick look
 .venv/bin/python -m sparc.benchmark_pdf    # the newest benchmark as a PDF report with charts (needs Google Chrome)
 
