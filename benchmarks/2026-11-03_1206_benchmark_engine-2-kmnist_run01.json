@@ -1,0 +1,135 @@
+{
+ "label": "engine-2-kmnist",
+ "data": "kmnist",
+ "norm": "centre",
+ "lr_decay": "none",
+ "date": "2026-11-03T12:06",
+ "epochs": 3,
+ "batch": 64,
+ "seeds": [
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "holdout": 2000,
+ "baseline_lr": 0.001,
+ "threads": 4,
+ "timing": "side by side (not fair)",
+ "tiers": {
+  "Peers": [],
+  "Ablations": [],
+  "Candidates": [
+   "sparc-8"
+  ],
+  "Experiments": [],
+  "Layouts": [],
+  "Sweep": [],
+  "Learning": [],
+  "Bottlenecks": [],
+  "Speed": [],
+  "Edges": [],
+  "Speed 7": [],
+  "References": []
+ },
+ "results": {
+  "sparc-8": {
+   "1": {
+    "accuracy": 0.92,
+    "per_epoch": [
+     0.89,
+     0.909,
+     0.92
+    ],
+    "loss": 0.276659,
+    "params": 96319,
+    "ops": 97760,
+    "ms_per_image": 0.0929,
+    "seconds": 11.2,
+    "wall_seconds": 15.1
+   },
+   "2": {
+    "accuracy": 0.9115,
+    "per_epoch": [
+     0.872,
+     0.8995,
+     0.9115
+    ],
+    "loss": 0.317293,
+    "params": 96305,
+    "ops": 97888,
+    "ms_per_image": 0.0922,
+    "seconds": 11.1,
+    "wall_seconds": 15.1
+   },
+   "3": {
+    "accuracy": 0.916,
+    "per_epoch": [
+     0.885,
+     0.906,
+     0.916
+    ],
+    "loss": 0.280706,
+    "params": 96287,
+    "ops": 97854,
+    "ms_per_image": 0.0936,
+    "seconds": 11.2,
+    "wall_seconds": 15.1
+   },
+   "4": {
+    "accuracy": 0.9135,
+    "per_epoch": [
+     0.864,
+     0.9015,
+     0.9135
+    ],
+    "loss": 0.297855,
+    "params": 96222,
+    "ops": 97522,
+    "ms_per_image": 0.0898,
+    "seconds": 10.8,
+    "wall_seconds": 15.1
+   },
+   "5": {
+    "accuracy": 0.928,
+    "per_epoch": [
+     0.8915,
+     0.9155,
+     0.928
+    ],
+    "loss": 0.265544,
+    "params": 96273,
+    "ops": 97792,
+    "ms_per_image": 0.0469,
+    "seconds": 5.6,
+    "wall_seconds": 9.1
+   }
+  }
+ },
+ "summary": {
+  "sparc-8": {
+   "mean": 0.9178000000000001,
+   "sd": 0.006524952107103957,
+   "per_seed": [
+    0.92,
+    0.9115,
+    0.916,
+    0.9135,
+    0.928
+   ],
+   "loss": 0.2876114,
+   "params": 96281,
+   "ops": 97763,
+   "ms_per_image": 0.08308,
+   "seconds": 9.98,
+   "per_epoch": [
+    0.8805,
+    0.9063,
+    0.9178000000000001
+   ],
+   "acc_per_k_params": 0.9532514203217665,
+   "acc_per_m_ops": 938.8009778750652
+  }
+ }
+}

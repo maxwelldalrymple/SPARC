@@ -36,11 +36,20 @@ def _performance_cores() -> int:
 numba.set_num_threads(_performance_cores())
 
 
+def by_source(src, dst, delay, eff, n):
+    """The connections grouped by the neuron they leave (each neuron's run is ptr[n]:ptr[n + 1]), with where each
+    one sits in the original order, so a spike walks only its own connections and gradients land back in place."""
+    order = np.argsort(src, kind="stable")
+    ptr = np.zeros(n + 1, dtype=np.int64)
+    ptr[1:] = np.cumsum(np.bincount(src, minlength=n))
+    return ptr, dst[order], delay[order], eff[order], order
+
+
 @numba.njit(parallel=True, fastmath=False, cache=True)
-def _forward(drive, src, dst, delay, eff, threshold, is_out, n_out, ticks, voltage_readout, voltage_scale,
-             mem_decay, syn_decay, adapt_decay, v_rest, v_reset, v_peak, gap, refractory_ms, adapt_step):
+def _forward(drive, ptr, o_dst, o_delay, o_eff, max_delay, threshold, is_out, n_out, ticks, voltage_readout,
+             voltage_scale, mem_decay, syn_decay, adapt_decay, v_rest, v_reset, v_peak, gap, refractory_ms, adapt_step):
     B, N = drive.shape
-    E = src.shape[0]
+    R = max_delay + 1  # every delay is at least one tick, so a spike never lands in the tick being worked on
     # each image's ticks side by side in memory (B, T, N): every image is worked on by one thread, in order
     spikes = np.zeros((B, ticks, N), dtype=drive.dtype)
     resting = np.zeros((B, ticks, N), dtype=np.bool_)
@@ -53,17 +62,12 @@ def _forward(drive, src, dst, delay, eff, threshold, is_out, n_out, ticks, volta
         i = np.zeros(N, dtype=drive.dtype)
         adapt = np.zeros(N, dtype=drive.dtype)
         refr = np.zeros(N, dtype=np.int64)
-        inc = np.zeros(N, dtype=drive.dtype)
+        ring = np.zeros((R, N), dtype=drive.dtype)  # input arriving at each of the next few ticks
         for t in range(ticks):
-            inc[:] = 0
-            for e in range(E):
-                d = delay[e]
-                if t - d >= 0:
-                    if spikes[b, t - d, src[e]] > 0:  # most neurons are quiet on most ticks
-                        inc[dst[e]] += eff[e]
+            slot = t % R
             for n in range(N):
                 rest = refr[n] > 0
-                i[n] = syn_decay * i[n] + inc[n]
+                i[n] = syn_decay * i[n] + ring[slot, n]
                 vn = v_rest + mem_decay * (v[n] - v_rest) + i[n] + drive[b, n]
                 u = v_reset if rest else vn
                 level = threshold[n] + adapt[n]
@@ -86,57 +90,54 @@ def _forward(drive, src, dst, delay, eff, threshold, is_out, n_out, ticks, volta
                 elif refr[n] > 0:
                     refr[n] -= 1
                 adapt[n] = adapt_decay * adapt[n] + adapt_step * s
+            # this tick's spikes travel down their own connections (most neurons are quiet on most ticks)
+            for n in range(N):
+                if spikes[b, t, n] > 0:
+                    for k in range(ptr[n], ptr[n + 1]):
+                        ring[(t + o_delay[k]) % R, o_dst[k]] += o_eff[k]
+            ring[slot, :] = 0
     return spikes, resting, xs, out, charge, shown
 
 
 @numba.njit(parallel=True, fastmath=False, cache=True)
-def _backward(g_out, g_rates, spikes, resting, xs, src, dst, delay, eff, is_out, voltage_readout,
-              mem_decay, syn_decay, gap, slope, voltage_scale):
+def _backward(g_out, g_rates, spikes, resting, xs, ptr, o_dst, o_delay, o_eff, o_edge, max_delay, is_out,
+              voltage_readout, mem_decay, syn_decay, gap, slope, voltage_scale):
     B, T, N = spikes.shape
-    E = src.shape[0]
+    E = o_dst.shape[0]
     g_drive = np.zeros((B, N), dtype=spikes.dtype)
     g_eff_b = np.zeros((B, E), dtype=spikes.dtype)  # per image, summed after (no races between threads)
     g_thr_b = np.zeros((B, N), dtype=spikes.dtype)
     for b in numba.prange(B):
-        gs = np.zeros((T, N), dtype=spikes.dtype)  # adjoint of each tick's spikes, filled in from later ticks
-        for t in range(T):
-            for n in range(N):
-                gs[t, n] = g_rates[b, n] / T
-        if not voltage_readout:
-            for t in range(T):
-                for n in range(N):
-                    if is_out[n] >= 0:
-                        gs[t, n] += g_out[b, is_out[n]]
+        ga = np.zeros((T + max_delay + 1, N), dtype=spikes.dtype)  # adjoint of a at every tick, zero past the end
         gv = np.zeros(N, dtype=spikes.dtype)  # adjoint of v after tick t (from tick t + 1)
-        ga_next = np.zeros(N, dtype=spikes.dtype)  # adjoint of a at tick t + 1
-        ga = np.zeros(N, dtype=spikes.dtype)
         for t in range(T - 1, -1, -1):
             for n in range(N):
-                rest = resting[b, t, n]
+                if resting[b, t, n]:  # held: no spike, no surrogate, nothing flows back through v or the connections
+                    ga[t, n] = syn_decay * ga[t + 1, n]
+                    gv[n] = 0.0
+                    continue
                 fired = spikes[b, t, n] > 0
+                # adjoint of this tick's spike, gathered from the targets it reaches d ticks later (already done)
+                gs = g_rates[b, n] / T
+                if not voltage_readout and is_out[n] >= 0:
+                    gs += g_out[b, is_out[n]]
+                for k in range(ptr[n], ptr[n + 1]):
+                    g = ga[t + o_delay[k], o_dst[k]]
+                    gs += g * o_eff[k]
+                    if fired:
+                        g_eff_b[b, o_edge[k]] += g
                 x = xs[b, t, n]
                 q = 1.0 + slope * abs(x)
-                sg = 0.0 if rest else 1.0 / (q * q)
+                sg = 1.0 / (q * q)
                 gu = 0.0 if fired else gv[n]
                 if voltage_readout and is_out[n] >= 0:
                     gu += g_out[b, is_out[n]] * voltage_scale / T / gap
-                gx = gs[t, n] * sg
+                gx = gs * sg
                 gu += gx / gap
                 g_thr_b[b, n] -= gx / gap
-                gvn = 0.0 if rest else gu
-                g_drive[b, n] += gvn
-                ga[n] = gvn + syn_decay * ga_next[n]
-                gv[n] = mem_decay * gvn
-            # through the connections: incoming at tick t came from spikes d ticks earlier
-            for e in range(E):
-                d = delay[e]
-                if t - d >= 0:
-                    g = ga[dst[e]]
-                    if spikes[b, t - d, src[e]] > 0:
-                        g_eff_b[b, e] += g
-                    gs[t - d, src[e]] += g * eff[e]
-            for n in range(N):
-                ga_next[n] = ga[n]
+                g_drive[b, n] += gu
+                ga[t, n] = gu + syn_decay * ga[t + 1, n]
+                gv[n] = mem_decay * gu
     return g_drive, g_eff_b.sum(axis=0), g_thr_b.sum(axis=0)
 
 
@@ -150,22 +151,27 @@ class FastLook(torch.autograd.Function):
         d = np.ascontiguousarray(drive.detach().cpu().numpy())
         e = eff.detach().cpu().numpy().astype(d.dtype)
         th = threshold.detach().cpu().numpy().astype(d.dtype)
+        N = d.shape[1]
+        ptr, o_dst, o_delay, o_eff, o_edge = by_source(src, dst, delay, e, N)
+        max_delay = int(delay.max()) if len(delay) else 0
         spikes, resting, xs, out, charge, shown = _forward(
-            d, src, dst, delay, e, th, is_out, n_out, ticks, voltage_readout, R.VOLTAGE_SCALE, R.MEM_DECAY,
-            R.SYN_DECAY, R.ADAPT_DECAY, R.V_REST, R.V_RESET, R.V_PEAK, R.GAP, R.REFRACTORY, R.ADAPT_STEP)
-        ctx.saved = (spikes, resting, xs, e, src, dst, delay, is_out, voltage_readout, slope, n_out)
+            d, ptr, o_dst, o_delay, o_eff, max_delay, th, is_out, n_out, ticks, voltage_readout, R.VOLTAGE_SCALE,
+            R.MEM_DECAY, R.SYN_DECAY, R.ADAPT_DECAY, R.V_REST, R.V_RESET, R.V_PEAK, R.GAP, R.REFRACTORY, R.ADAPT_STEP)
+        ctx.saved = (spikes, resting, xs, ptr, o_dst, o_delay, o_eff, o_edge, max_delay, is_out, voltage_readout,
+                     slope, n_out)
         FastLook.last = (np.ascontiguousarray(spikes.transpose(1, 0, 2)), charge, shown)  # (T, B, N), as before
         return torch.from_numpy(out), torch.from_numpy(spikes.mean(axis=1))
 
     @staticmethod
     def backward(ctx, g_out, g_rates):
-        spikes, resting, xs, e, src, dst, delay, is_out, voltage_readout, slope, n_out = ctx.saved
+        spikes, resting, xs, ptr, o_dst, o_delay, o_eff, o_edge, max_delay, is_out, voltage_readout, slope, n_out = ctx.saved
         B, T, N = spikes.shape
         go = (np.ascontiguousarray(g_out.detach().numpy().astype(spikes.dtype)) if g_out is not None
               else np.zeros((B, n_out), dtype=spikes.dtype))
         gr = (np.ascontiguousarray(g_rates.detach().numpy().astype(spikes.dtype)) if g_rates is not None
               else np.zeros((B, N), dtype=spikes.dtype))
-        g_drive, g_eff, g_thr = _backward(go, gr, spikes, resting, xs, src, dst, delay, e, is_out, voltage_readout,
-                                          R.MEM_DECAY, R.SYN_DECAY, R.GAP, slope, R.VOLTAGE_SCALE)
+        g_drive, g_eff, g_thr = _backward(go, gr, spikes, resting, xs, ptr, o_dst, o_delay, o_eff, o_edge, max_delay,
+                                          is_out, voltage_readout, R.MEM_DECAY, R.SYN_DECAY, R.GAP, slope,
+                                          R.VOLTAGE_SCALE)
         return (torch.from_numpy(g_drive), torch.from_numpy(g_eff), torch.from_numpy(g_thr),
                 None, None, None, None, None, None, None, None)

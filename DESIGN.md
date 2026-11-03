@@ -512,3 +512,23 @@ default, for the doubled batch). Flags: `--rewire guided --move learned --settle
 --layers 11x11,6x6 --bounds 550,1000,1000 --slope 5 --gain 0.4 --batch 256 --ticks 30 --lr 0.006`; benchmark model
 `sparc-8`. 5 seeds, 3 epochs: 95.3 / 86.9 / 91.5 / 87.2 / 36.6, average 79.5 (SPARC-7 79.6); trains in 8.6 s (SPARC-7
 11.3 s, dense same shape 1.4 s). SPARC-7 is kept (git tag sparc-7). Held back: 20 ms per image (1.7x with it, -0.3).
+
+### Profiling the learning step, and engine 2 (2026-11-03)
+`python -m sparc.profile_train` times every stage of a learning step (wall, CPU, cores busy). SPARC-8, per step of 256
+images, on a quiet machine: compiled ticks forward 4.6 ms, backward 6.6 ms, the rest of forward/backward 2.4 ms, Adam
+0.8 ms, physics 1.2 ms, rewiring 0.6 ms; 14.6 ms in all. No duplicated work (the second personal-space push per step is
+the recorder's, after learning changed the node sizes). Both compiled routines walked all ~1,100 connections on every
+tick for every image, though only 6% of neurons fire on a tick and 12% are resting.
+
+Engine 2 (sparc/fastspike.py): connections grouped by the neuron they leave (`by_source`). Forward: a neuron that fires
+pushes its spike down its own connections into a small ring of upcoming ticks (every delay is at least one tick).
+Backward: each neuron gathers its spike's gradient from the targets it reaches d ticks later, resting neurons are
+skipped (their surrogate is zero), and connection-strength gradients are added only where a spike travelled. Same maths;
+only the order of float additions changes (spikes identical on a captured real batch, gradients within 1e-9).
+- Routines alone: forward 3.9 -> 2.5 ms, backward 6.7 -> 4.1 ms (6 threads); 15.8 -> 9.2 and 30.1 -> 16.3 ms on one.
+- Training, MNIST 3 epochs, each run alone, alternating old/new: 7.7 s -> 5.85 s (1.3x); same accuracy (95.4 / 95.5).
+- 5 data sets, 5 seeds (old = the SPARC-8 runs above): 95.3 / 95.3, 86.9 / 86.6, 91.5 / 91.8, 87.2 / 87.3, 36.6 / 35.9;
+  average 79.5 -> 79.4, every difference inside its seed spread (reports: *benchmark_engine-2-*). Side-by-side times
+  (4 workers) don't show the gain: each run starts 6 compiled threads, so 24 share 8 cores. Giving each one thread was
+  slower still (14.5 s a run; only 4 cores busy), so that stays as it is.
+- Old engine: git tag sparc-8 (and the PyTorch loop, `model.fast = False`).
