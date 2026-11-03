@@ -1633,16 +1633,18 @@ function stepGlide(dt) {
   if (glide.t >= 1) glide = null;
 }
 // the axis gizmo: view from straight along an axis, same distance, same point in the middle
-// the axis gizmo: view from straight along an axis, same distance, same point in the middle, always the standard way
-// up (Y up for the side views; looking down Y, Z points down the screen, up Y, it points up), however the view was
-// turned before
-const VIEW_UP = { x: new THREE.Vector3(0, 1, 0), y: new THREE.Vector3(0, 0, -1), z: new THREE.Vector3(0, 1, 0) };
+// the axis gizmo: view from straight along an axis, same distance, same point in the middle. The view turns the
+// shortest way, about the axis the old and new views share (so going X -> Z keeps Y where it was, and going from
+// below to X keeps Z where it was), then settles its up on the nearest axis, so it always lands square, never rolled
+const AXIS_UPS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map((v) => new THREE.Vector3(...v));
 const gizmo = new AxisGizmo(camera, controls, (dir) => {
   dir.normalize();
   const target = controls.target.clone();
   const distance = camera.position.distanceTo(target);
-  const axis = Math.abs(dir.x) > 0.5 ? "x" : Math.abs(dir.y) > 0.5 ? "y" : "z";
-  const up = VIEW_UP[axis].clone().multiplyScalar(axis === "y" ? Math.sign(dir.y) : 1);
+  const from = camera.position.clone().sub(target).normalize();
+  const carried = camera.up.clone().applyQuaternion(new THREE.Quaternion().setFromUnitVectors(from, dir));
+  let up = null;
+  for (const a of AXIS_UPS) if (Math.abs(a.dot(dir)) < 0.5 && (!up || a.dot(carried) > up.dot(carried))) up = a;
   const toView = new THREE.Quaternion().setFromRotationMatrix(
     new THREE.Matrix4().lookAt(dir.clone().multiplyScalar(distance), new THREE.Vector3(), up));
   glide = { fromPos: camera.position.clone(), fromTarget: target, toTarget: target.clone(), t: 0, distance,
