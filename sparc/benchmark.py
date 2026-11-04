@@ -139,7 +139,8 @@ DESCRIPTIONS = {
     "s8-grow": "SPARC-dev-8 growing connections 4x as readily (growth 0.6 instead of 0.15)",
     "s8-nosettle": "SPARC-dev-8 without the critical period (rewiring and movement never fade)",
     "s8-light": "SPARC-dev-8 as the owner meant distance: no falloff, signals at light speed (every delay one tick)",
-    "sparc-11": "SPARC-dev-11: SPARC-dev-9 with receptive fields (each first-layer neuron sees only the pixels near it)",
+    "s11-r3": "First receptive-field test: SPARC-dev-9 with 121 fields 3 pixels wide, normal push (results saved as sparc-11)",
+    "sparc-11": "SPARC-dev-11: 36 moving receptive fields 5 pixels wide, bouncing off the image's edge (= fov-combo)",
     "s11-push64": "SPARC-dev-11 with the error pushing neurons 64x as hard (fields actually move: ~7 pixels)",
     "s11-retina": "SPARC-dev-11, push 64, fields held on the image (can't leave the eye)",
     "s11-tiling": "SPARC-dev-11, push 64, fields held on the image and keeping their spacing (tiling 0.1)",
@@ -189,7 +190,7 @@ BASELINES = ("logistic", "mlp-layout", "mlp-128", "cnn", "mlp-w3", "mlp-w2", "cn
 SPARC_MODELS = ("snn-standard", "sparc", "sparc-no-move", "sparc-no-rewire", "sparc-static",
                 "sparc-guided", "sparc-learned", "sparc-settle", "sparc-2",
                 "sparc-3", "sparc-3-long", "s2-gain", "s2-voltage", "s2-fast", "s2-window", "s2-nodale", "s2-dense", "s2-reach",
-                "sparc-3-w3", "sparc-3-w2", "snn-w3", "snn-w2", "sparc-4", "sparc-5", "sparc-6", "sparc-7", "sparc-8", "sparc-9", "s9-w20", "s9-w25", "s8-static", "sparc-11", "s11-push64", "s11-retina", "s11-tiling", "fov-move", "fov-static", "fov-dense", "fov-move-w5", "fov-static-w5", "fov-move-w8", "fov-static-w8", "fov-move-bounce", "fov-combo", "s9-static", "s11-static", *WIRING, *LEARNING, *BOTTLENECKS, *SPEED, *EDGES, *SPEED7)
+                "sparc-3-w3", "sparc-3-w2", "snn-w3", "snn-w2", "sparc-4", "sparc-5", "sparc-6", "sparc-7", "sparc-8", "sparc-9", "s9-w20", "s9-w25", "s8-static", "sparc-11", "s11-r3", "s11-push64", "s11-retina", "s11-tiling", "fov-move", "fov-static", "fov-dense", "fov-move-w5", "fov-static-w5", "fov-move-w8", "fov-static-w8", "fov-move-bounce", "fov-combo", "s9-static", "s11-static", *WIRING, *LEARNING, *BOTTLENECKS, *SPEED, *EDGES, *SPEED7)
 # how each spiking model is run (sparc.run --dataset plus these)
 # the standard spiking net: textbook neurons, every connection, no space or physics
 SNN = ["--neuron", "spiking", "--density", "1", "--falloff", "0", "--motion", "random", "--speed", "0",
@@ -251,8 +252,8 @@ SPARC_FLAGS = {
         "s8-grow": ["--growth", "0.6"], "s8-nosettle": [],
         "s8-light": ["--falloff", "0", "--conduction-speed", "1e9"],
         "sparc-9": ["--falloff", "0", "--conduction-speed", "1e9", "--density", "0.5", "--epochs", "9", "--lr-decay", "cosine"],
-        "sparc-11": ["--falloff", "0", "--conduction-speed", "1e9", "--density", "0.5", "--epochs", "9", "--lr-decay",
-                     "cosine", "--receptive", "3"],
+        "s11-r3": ["--falloff", "0", "--conduction-speed", "1e9", "--density", "0.5", "--epochs", "9", "--lr-decay",
+                   "cosine", "--receptive", "3"],
         "s11-push64": ["--falloff", "0", "--conduction-speed", "1e9", "--density", "0.5", "--epochs", "9", "--lr-decay",
                        "cosine", "--receptive", "3", "--push", "64"],
         "s11-retina": ["--falloff", "0", "--conduction-speed", "1e9", "--density", "0.5", "--epochs", "9", "--lr-decay",
@@ -275,6 +276,7 @@ SPARC_FLAGS.update({f"fov-{m}-w{w}": [*SPARC_FLAGS[f"fov-{m}"], "--receptive", s
                     for m in ("move", "static") for w in (5, 8)})  # wider fields: each sees more of the image
 SPARC_FLAGS["fov-move-bounce"] = [*SPARC_FLAGS["fov-move"], "--retina-bounce"]  # owner: walls the nodes bounce off
 SPARC_FLAGS["fov-combo"] = [*SPARC_FLAGS["fov-move-w5"], "--retina-bounce"]  # 5 px fields + bounce
+SPARC_FLAGS["sparc-11"] = SPARC_FLAGS["fov-combo"]  # SPARC-dev-11 (owner, 2026-11-03: "Yes, with bounce")
 
 class RowGRU(nn.Module):
     """A GRU that reads the 28 x 28 image one row (28 pixels) per step and answers from its last state."""

@@ -3,7 +3,7 @@
 **SPARC-dev-1**: **S**patial **P**hysics-driven **A**daptive-spiking **R**ewiring **C**ircuit (named 2026-11-02).
 Lifelike spiking neurons placed in 3D space, moved by collision physics, rewiring themselves while they learn.
 Later versions are SPARC-dev-2, SPARC-dev-3, ... (compare them with the benchmark).
-Latest: **SPARC-dev-10** = SPARC-dev-9 trained until it stops improving; final benchmark in benchmarks/2026-11-03_2012_final-benchmark_sparc-dev-10_run01.pdf. Development continues at SPARC-dev-11.
+Latest: **SPARC-dev-10** = SPARC-dev-9 trained until it stops improving; final benchmark in benchmarks/2026-11-03_2012_final-benchmark_sparc-dev-10_run01.pdf. SPARC-dev-11: 36 first-layer neurons with receptive fields that move to where the information is (beats the same network frozen).
 
 The viewer is the **Spatial Neural Inspection Tool**: it plays back recorded runs so you can see inside the
 network (`.venv/bin/python -m sparc.serve`, then http://localhost:8765/viewer/).

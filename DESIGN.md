@@ -685,3 +685,7 @@ A third fewer ticks buys only 1.14x (expected ~1.3x from the profile): the per-s
 - vs frozen, per seed: MNIST +0.5 (4/5), KMNIST +1.3 (4/5), Organ A +0.8 (noisy), Fashion and CIFAR level.
 - The bounce gain seen with 3 px fields (+0.3) is gone at 5 px (-0.16, inside the noise): wider fields park fewer
   neurons half off the image, so there is less for the bounce to fix.
+- Owner, 2026-11-03: "Yes, with bounce": SPARC-dev-11 = SPARC-dev-9's settings with a 6x6 first layer of receptive
+  fields 5 px wide (--receptive 5), the error pushing them 64x (--push 64), held on the image by an edge they bounce off
+  (--retina --retina-bounce). Benchmark id sparc-11 now means this; the first receptive-field test is s11-r3 (its
+  saved results still say sparc-11). Tag sparc-dev-11.
