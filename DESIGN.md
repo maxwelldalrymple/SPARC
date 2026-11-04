@@ -831,3 +831,5 @@ A third fewer ticks buys only 1.14x (expected ~1.3x from the profile): the per-s
   image drives firing. INPUT_GAIN = 8.
 - MNIST seed 1, 9 epochs, gain 8: moving 83.3%, frozen 84.3% (gain 0.5: 72.4 / 81.5). Frozen now matches
   integrate-and-fire (83.9); moving is close to level but not ahead yet (integrate-and-fire dev-13: 86.15 moving).
+- Push for ion-channel neurons, MNIST seed 1, 9 epochs: push 64 83.3%, 16 84.55%, 4 87.8% (frozen 84.3). Push 4:
+  +3.5 over frozen and above integrate-and-fire dev-13 (86.15). One seed so far.
