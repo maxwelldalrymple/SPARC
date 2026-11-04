@@ -854,3 +854,16 @@ A third fewer ticks buys only 1.14x (expected ~1.3x from the profile): the per-s
   (supply ~ Gaussian distance to vessels sets each neuron's target rate), --astrocytes (4^3 glial domains damp
   over-active domains), --sleep (learned synapses scaled down after each epoch; Tononi & Cirelli 2006). Continuous
   learning = --batch 1 (too slow to test with ion channels). All on, 1 epoch: 75%.
+
+### 2026-11-04: feature tests, batch 1 (ion channels, push 4, MNIST seed 1, 9 epochs; baseline 87.8 / frozen 84.3)
+| Feature | Held-out | vs baseline |
+|---|---|---|
+| interneurons (fast-spiking) | 84.8 | -3.0 |
+| conductance synapses (AMPA/NMDA/GABA-A) | 87.45 | -0.35 (neutral) |
+| short-term plasticity | 83.45 | -4.35 |
+| release probability 0.5 | 64.95 | -22.85 (the main culprit) |
+| membrane noise 2 | 84.45 | -3.35 |
+| conduction speed 300 | 85.9 | -1.9 |
+| all of batch 1 | 58.45 | -29.35 |
+Release failures at 50% halve and randomise every input each tick; with few ticks per image the readout can't
+average that out. Next: batch 2-3 features, then a sweep of release probability (0.9, 0.75) before any combination.
