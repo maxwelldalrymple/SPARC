@@ -689,3 +689,14 @@ A third fewer ticks buys only 1.14x (expected ~1.3x from the profile): the per-s
   fields 5 px wide (--receptive 5), the error pushing them 64x (--push 64), held on the image by an edge they bounce off
   (--retina --retina-bounce). Benchmark id sparc-11 now means this; the first receptive-field test is s11-r3 (its
   saved results still say sparc-11). Tag sparc-dev-11.
+
+## 2026-11-03: more fields (64 = 8x8, 81 = 9x9), dev-11 rules, 5 sets x 5 seeds
+- Averages, moving / frozen / whole-image reference: 36: 77.98 / 77.52 / 79.54; 64: 80.36 / 80.14 / 81.60;
+  81: 81.54 / 81.40 / 82.48. dev-9 (121 whole-image) 83.24.
+- Movement gain shrinks as fields get denser (+0.46, +0.22, +0.14) but stays consistent on handwriting:
+  KMNIST 64 +0.9 (5/5 seeds), 81 +0.4 (5/5); MNIST 81 +0.5 (moving 97.1 beats its whole-image reference 96.7 and
+  dev-9 96.8). Fashion, Organ A, CIFAR: level.
+- Most of the gap to whole-image neurons is Organ A (-4 to -6 at every size): its information is spread out and a
+  5 px patch can't see it. Without Organ A, 81 moving fields are within 0.7 of dev-9.
+- Next idea: let each neuron learn its own field width (real receptive fields vary: small at the fovea, large
+  in the periphery), so organ-like images can widen their view.
