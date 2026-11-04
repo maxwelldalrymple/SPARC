@@ -92,6 +92,7 @@ def main() -> None:
     parser.add_argument("--push", type=float, default=1.0,
                         help="learned movement: how hard the error pushes nodes, times the starting weight pulls (1 = "
                              "as strong as them, the default)")
+    parser.add_argument("--move-layers", help="learned movement only for these layers, e.g. 0 or 0,1 (default: all)")
     parser.add_argument("--move-until", type=float, default=1.0,
                         help="learned movement only during this first share of training (neurons migrate early, then "
                              "settle, as in development); 1 = all of it")
@@ -289,7 +290,7 @@ def main() -> None:
                and not args.local_wiring and not args.fixed_wiring
                and args.wiring_rate == 1.0 and not args.fixed_input
                and not args.local_learning and not args.shortcut and not args.push_fades
-               and args.move_until == 1.0)
+               and args.move_until == 1.0 and args.move_layers is None)
     # SPARC-dev-9 trained until it stops improving (--final) is SPARC-dev-10 (owner, 2026-11-03: back to dev names)
     # SPARC-dev-12 (owner, 2026-11-03: "I want the movement to dictate the learning"): 81 receptive fields with learned
     # widths, layer 1 -> 2 wiring set only by distance (local, 8 px, not learned), input weights not learned: weights
@@ -397,6 +398,9 @@ def main() -> None:
                     push_mean = mean
                 mean = push_mean
             motion.external = -g / mean * push_size * args.push  # downhill on the loss (x --push the old pulls)
+            if args.move_layers is not None:  # only these layers are pushed by the learning signal
+                keep = np.isin(net.node_layer.numpy(), [int(v) for v in args.move_layers.split(",")])
+                motion.external[~keep] = 0.0
             if args.move_until < 1 and steps / max(total_steps, 1) >= args.move_until:  # migration is over: they settle
                 motion.external = np.zeros_like(motion.external)
             if args.tiling > 0:

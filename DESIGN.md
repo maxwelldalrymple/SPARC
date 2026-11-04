@@ -779,3 +779,12 @@ A third fewer ticks buys only 1.14x (expected ~1.3x from the profile): the per-s
   leaves behind degrades later, the frozen grid doesn't. Fading push (--push-fades): worse (the local signal grows).
   Physics alone (push 0) is harmless (80.9). Next: find what decays after movement (fields piling up, layer-2 inputs
   lost, biases running away).
+
+## 2026-11-04: the decay of moving runs under local learning (MNIST seed 1)
+- Moving (push 64): layer-1 fields bunch (spread 8.7 -> 4.7 px) and layer-1 biases sink (+0.33 frozen vs -0.38).
+- Not the cause: crowding (--tiling 0.1 keeps the spread at 8.3 px, still 67%), widths (fixed widths: 64%), physics
+  (push 0: 80.9%), continued movement (--move-until 0.15: still decays), push size (gentler is better but < frozen).
+- The cause is layer-1 movement: --move-layers 1 (only layer 2 moves) 84.25%, level with frozen 84.1; --move-layers 0
+  (only layer 1) peaks at 76% and decays to 61%. Moving receptive fields under the local signal makes the network
+  worse over time; the open question is why the local layer-1 signal (0.88 aligned at the start) goes wrong later.
+- Owner (same day): add ion channels (sodium, potassium: Hodgkin-Huxley).
