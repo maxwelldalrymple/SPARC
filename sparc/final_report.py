@@ -1,8 +1,8 @@
-"""The final benchmark's report: SPARC-1 against the standard models on the official test sets.
+"""The final benchmark's report: SPARC-dev-10 against the standard models on the official test sets.
 
     python -m sparc.final_report      (reads final/<data>/<model>_seed<n>.json and final/timing.json)
 
-Writes benchmarks/<date_time>_final-benchmark_sparc-1_run01.md and .pdf.
+Writes benchmarks/<date_time>_final-benchmark_sparc-dev-10_run01.md and .pdf.
 """
 
 import json
@@ -107,26 +107,26 @@ def times(v, base):
 
 def findings(res, models, sets, timing):
     out = []
-    if "sparc-1" not in models or not sets:
+    if "sparc-10" not in models or not sets:
         return ["Not enough finished runs for findings."]
     order = sorted(models, key=lambda m: -average(res, m, sets))
     rk = ranks(res, models, sets)
-    out.append(f"SPARC-1 averages {pct(average(res, 'sparc-1', sets))}% on the official test images of {len(sets)} data "
-               f"sets: placed {order.index('sparc-1') + 1} of {len(models)} models (average place {rk['sparc-1']:.1f}). Best "
+    out.append(f"SPARC-dev-10 averages {pct(average(res, 'sparc-10', sets))}% on the official test images of {len(sets)} data "
+               f"sets: placed {order.index('sparc-10') + 1} of {len(models)} models (average place {rk['sparc-10']:.1f}). Best "
                f"overall: {NAME[order[0]]}, {pct(average(res, order[0], sets))}%.")
     for other, why in (("mlp-w2", "the ordinary dense net of the same shape (121-36, the same neurons)"),
                        ("snn-w2", "the standard spiking net of the same shape"),
-                       ("sparc-1-frozen", "SPARC-1 with its neurons frozen in place (what movement and rewiring add)"),
+                       ("sparc-10-frozen", "SPARC-dev-10 with its neurons frozen in place (what movement and rewiring add)"),
                        ("cnn", "the small convolutional net"), ("boosted", "gradient-boosted trees")):
         if other in models:
-            b, w, level, gap = versus(res, "sparc-1", other, sets)
-            out.append(f"Against {why}: {gap * 100:+.2f} points on average; SPARC-1 clearly better on {b} data sets, "
+            b, w, level, gap = versus(res, "sparc-10", other, sets)
+            out.append(f"Against {why}: {gap * 100:+.2f} points on average; SPARC-dev-10 clearly better on {b} data sets, "
                        f"clearly worse on {w}, level (inside the noise between seeds) on {level}.")
     spiking = [m for m in models if FAMILY[m] in ("SPARC", "Spiking")]
     out.append(f"Best spiking model: {NAME[max(spiking, key=lambda m: average(res, m, sets))]}.")
-    if "sparc-1" in timing and "mlp-w2" in timing:
-        s, d = timing["sparc-1"], timing["mlp-w2"]
-        out.append(f"Speed (MNIST, each model alone, trained until it stopped improving): SPARC-1 trained {s['epochs']} "
+    if "sparc-10" in timing and "mlp-w2" in timing:
+        s, d = timing["sparc-10"], timing["mlp-w2"]
+        out.append(f"Speed (MNIST, each model alone, trained until it stopped improving): SPARC-dev-10 trained {s['epochs']} "
                    f"epochs in {s['seconds']:.1f} s, the dense net of its shape {d['epochs']} epochs in {d['seconds']:.1f} s; "
                    f"per training image {s['ms_per_image']:.3f} vs {d['ms_per_image']:.3f} ms "
                    f"({s['ms_per_image'] / d['ms_per_image']:.1f}×), per look (SPARC looks at each image {s['ticks']} times, "
@@ -151,21 +151,21 @@ def peer_rows(res, sets):
     rows = []
     for d in sets:
         r = [SHORT[d]] + [f"{pct(mean(acc_of(res, m, d)))}" + (f" ±{pct(st.stdev(acc_of(res, m, d)))}" if len(acc_of(res, m, d)) > 1 else "")
-                          for m in ("sparc-1", "mlp-w2", "snn-w2", "sparc-1-frozen")]
-        for other in ("mlp-w2", "snn-w2", "sparc-1-frozen"):
-            gap, clear = clear_diff(res, "sparc-1", other, d)
+                          for m in ("sparc-10", "mlp-w2", "snn-w2", "sparc-10-frozen")]
+        for other in ("mlp-w2", "snn-w2", "sparc-10-frozen"):
+            gap, clear = clear_diff(res, "sparc-10", other, d)
             r.append(f"{gap * 100:+.1f}" + (" ✓" if clear and gap > 0 else " ✗" if clear else ""))
         rows.append(r)
     return rows
 
 
 SPEED_HEAD = ["Model", "Epochs", "Training (s)", "ms per training image", "Looks per image", "ms per look",
-              "ms per prediction", "Neurons", "Learned values", "Work per image", "Training vs SPARC-1",
-              "Per image vs SPARC-1", "Prediction vs SPARC-1"]
+              "ms per prediction", "Neurons", "Learned values", "Work per image", "Training vs SPARC-dev-10",
+              "Per image vs SPARC-dev-10", "Prediction vs SPARC-dev-10"]
 
 
 def speed_rows(models, timing):
-    base = timing.get("sparc-1", {})
+    base = timing.get("sparc-10", {})
     rows = []
     for m in models:
         s = timing.get(m)
@@ -210,7 +210,7 @@ def bar_chart(res, models, sets):
     out = [f'<svg viewBox="0 0 {w} {20 + row_h * len(rows)}" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Helvetica, Arial" font-size="12">']
     for i, m in enumerate(rows):
         y, v = 10 + i * row_h, average(res, m, sets)
-        bold = ' font-weight="bold"' if m == "sparc-1" else ""
+        bold = ' font-weight="bold"' if m == "sparc-10" else ""
         out.append(f'<text x="{left - 8}" y="{y + 14}" text-anchor="end"{bold}>{NAME[m]}</text>'
                    f'<rect x="{left}" y="{y + 3}" width="{max(x(v) - left, 1):.1f}" height="{row_h - 6}" fill="{COLOR[FAMILY[m]]}" rx="2"/>'
                    f'<text x="{x(v) + 6:.1f}" y="{y + 14}"{bold}>{pct(v)}%</text>')
@@ -245,7 +245,7 @@ def notes(res, timing):
          f"the validation score checked after every epoch, the learning rate halved after {PLATEAU} epochs without a "
          f"better score, training stopped after {PATIENCE} (at most {CAP} epochs), and the best version scored once on "
          f"the official test images. Validation: MedMNIST's own validation split; for the others the last 5,000 of "
-         f"a fixed shuffle of the training split. Neural nets: Adam 0.001, batches of 64. SPARC-1: its own settings "
+         f"a fixed shuffle of the training split. Neural nets: Adam 0.001, batches of 64. SPARC-dev-10: its own settings "
          f"(batches of 256, rate 0.006), the same stopping rule instead of its 9-epoch cooling schedule.",
          "Random forest: 100 trees. Gradient boosting: up to 100 rounds, stopping when its own validation share (10% "
          "of the training images) stops improving; deterministic, one fit. Nearest neighbours: nothing to learn, "
@@ -253,7 +253,7 @@ def notes(res, timing):
          "Test sets: MNIST, Fashion, KMNIST, Letters (EMNIST letters), SVHN, CIFAR-10 and the MedMNIST sets' official "
          "test splits (MNIST: the original 60,000 / 10,000; the earlier runs used Kaggle's 42,000). Colour sets are "
          "grayscale; every image 28 × 28; every model sees the same inputs (pixels centred on the training mean).",
-         "✓ / ✗: SPARC-1 clearly better / worse on that data set (seed by seed, beyond the noise between seeds).",
+         "✓ / ✗: SPARC-dev-10 clearly better / worse on that data set (seed by seed, beyond the noise between seeds).",
          "Speed table: MNIST, seed 1, each model alone with 4 threads (SPARC's compiled ticks use the 6 performance "
          "cores), trained until it stopped improving. Looks per image: a spiking net runs its whole network once per "
          "1 ms tick; every other model looks once. Work per image: multiply-adds for ordinary nets; for spiking nets "
@@ -281,20 +281,20 @@ section{page-break-inside:avoid}"""
         f'<tr class="{"sparc" if mark and mark(r) else ""}">{"".join(f"<td>{c}</td>" for c in r)}</tr>' for r in rows) + "</table>")
     acc_rows = [[NAME[m], *cells, f"<b>{avg}</b>", rk] for m, cells, avg, rk in accuracy_rows(res, models, sets)]
     peers = ""
-    if all(m in models for m in ("sparc-1", "mlp-w2", "snn-w2", "sparc-1-frozen")):
-        peers = table(["Data set", "SPARC-1", "Dense 121-36", "Standard SNN", "SPARC-1 frozen", "vs dense", "vs SNN", "vs frozen"],
+    if all(m in models for m in ("sparc-10", "mlp-w2", "snn-w2", "sparc-10-frozen")):
+        peers = table(["Data set", "SPARC-dev-10", "Dense 121-36", "Standard SNN", "SPARC-dev-10 frozen", "vs dense", "vs SNN", "vs frozen"],
                       peer_rows(res, sets))
-    spd = table(SPEED_HEAD, speed_rows(models, timing), lambda r: r[0] == "SPARC-1") if timing else ""
+    spd = table(SPEED_HEAD, speed_rows(models, timing), lambda r: r[0] == "SPARC-dev-10") if timing else ""
     sbs = table(["Model", "Epochs (median)", "ms per training image", "ms per prediction"], side_by_side_rows(res, models, sets),
-                lambda r: r[0] == "SPARC-1")
+                lambda r: r[0] == "SPARC-dev-10")
     return f"""<!doctype html><html><head><meta charset="utf-8"><style>{css}</style></head><body>
-<h1>SPARC-1: final benchmark</h1>
+<h1>SPARC-dev-10: final benchmark</h1>
 <div class="sub">{len(models)} models · {len(sets)} data sets · official test sets · every model trained until it stopped improving · {datetime.now():%Y-%m-%d}</div>
 <h2>Findings</h2><ul>{''.join(f'<li>{f}</li>' for f in findings(res, models, sets, timing))}</ul>
 <section><h2>Average test accuracy over the {len(sets)} data sets</h2><div class="key">{key}</div>{bar_chart(res, models, sets)}</section>
 <section><h2>Test accuracy on every data set (%, mean over seeds; bold = best on that set)</h2>
-{table(["Model", *[SHORT[d] for d in sets], "Average", "Avg place"], acc_rows, lambda r: r[0] == "SPARC-1")}</section>
-<section><h2>SPARC-1 against its peers (same shape: 121 + 36 neurons)</h2>{peers}</section>
+{table(["Model", *[SHORT[d] for d in sets], "Average", "Avg place"], acc_rows, lambda r: r[0] == "SPARC-dev-10")}</section>
+<section><h2>SPARC-dev-10 against its peers (same shape: 121 + 36 neurons)</h2>{peers}</section>
 <section><h2>Speed and size (MNIST, each model alone, trained until it stopped improving)</h2>{spd}</section>
 <section><h2>Accuracy against training time</h2>{scatter(res, models, sets, timing)}</section>
 <section><h2>Speed in the main runs (seven at once, one core each; median over data sets)</h2>{sbs}</section>
@@ -303,7 +303,7 @@ section{page-break-inside:avoid}"""
 
 
 def markdown(res, models, sets, timing):
-    lines = ["# SPARC-1: final benchmark", "", *[f"- {f}" for f in findings(res, models, sets, timing)], "",
+    lines = ["# SPARC-dev-10: final benchmark", "", *[f"- {f}" for f in findings(res, models, sets, timing)], "",
              "## Test accuracy (%)", "", "| Model | " + " | ".join(SHORT[d] for d in sets) + " | Average | Avg place |",
              "|---" * (len(sets) + 3) + "|"]
     for m, cells, avg, rk in accuracy_rows(res, models, sets):
@@ -320,7 +320,7 @@ def main() -> None:
     models = [m for m, *_ in MODELS if m in res]
     sets = complete_sets(res, models)
     BENCH.mkdir(exist_ok=True)
-    base = BENCH / f"{datetime.now():%Y-%m-%d_%H%M}_final-benchmark_sparc-1_run01"
+    base = BENCH / f"{datetime.now():%Y-%m-%d_%H%M}_final-benchmark_sparc-dev-10_run01"
     base.with_suffix(".md").write_text(markdown(res, models, sets, timing))
     pdf = base.with_suffix(".pdf")
     with tempfile.TemporaryDirectory() as tmp:

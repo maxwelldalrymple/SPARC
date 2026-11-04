@@ -1,4 +1,4 @@
-"""The final benchmark (owner, 2026-11-03): SPARC-1 against the standard models, every model trained until it stops
+"""The final benchmark (owner, 2026-11-03): SPARC-dev-10 against the standard models, every model trained until it stops
 improving, scored on each data set's official test images.
 
     python -m sparc.final run [--workers 7] [--until 17:45]     every job, then the timing pass, then the report
@@ -36,8 +36,8 @@ SHORT = {"mnist": "MNIST", "fashion": "Fashion", "kmnist": "KMNIST", "emnist": "
          "bloodmnist": "Blood", "dermamnist": "Skin", "pneumoniamnist": "Pneumonia"}
 # (id, name, family, seeds); spiking ones run through sparc.run --final
 MODELS = [
-    ("sparc-1", "SPARC-1", "SPARC", 3),
-    ("sparc-1-frozen", "SPARC-1 frozen (no movement, no rewiring)", "Spiking", 3),
+    ("sparc-10", "SPARC-dev-10", "SPARC", 3),
+    ("sparc-10-frozen", "SPARC-dev-10 frozen (no movement, no rewiring)", "Spiking", 3),
     ("snn-w2", "Standard spiking net, 121-36", "Spiking", 3),
     ("mlp-w2", "Dense, 121-36 (SPARC's shape)", "Neural", 3),
     ("mlp-128", "Dense, 784-128", "Neural", 3),
@@ -52,9 +52,9 @@ MODELS = [
 NAME = {m: n for m, n, _, _ in MODELS}
 FAMILY = {m: f for m, _, f, _ in MODELS}
 SEEDS = {m: s for m, _, _, s in MODELS}
-SPIKING = ("sparc-1", "sparc-1-frozen", "snn-w2")
+SPIKING = ("sparc-10", "sparc-10-frozen", "snn-w2")
 CAP, PATIENCE, PLATEAU = 25, 3, 2
-COST = {"sparc-1": 6, "sparc-1-frozen": 5, "snn-w2": 6, "cnn": 8, "gru-rows": 5, "boosted": 6, "mlp-w2": 1,
+COST = {"sparc-10": 6, "sparc-10-frozen": 5, "snn-w2": 6, "cnn": 8, "gru-rows": 5, "boosted": 6, "mlp-w2": 1,
         "mlp-128": 1, "logistic": 0.5, "svm-linear": 0.5, "forest": 1, "knn": 1}  # rough relative time, for ordering
 SIZE = {"emnist": 120, "svhn": 68, "octmnist": 97, "mnist": 55, "fashion": 55, "kmnist": 55, "cifar10": 45,
         "organamnist": 35, "organcmnist": 13, "bloodmnist": 12, "dermamnist": 7, "pneumoniamnist": 5}
@@ -62,9 +62,9 @@ SIZE = {"emnist": 120, "svhn": 68, "octmnist": 97, "mnist": 55, "fashion": 55, "
 
 def sparc_flags(model):
     from .benchmark import SPARC_FLAGS
-    if model == "sparc-1":
+    if model == "sparc-10":
         return [*SPARC_FLAGS["sparc-9"], "--epochs", str(CAP), "--lr-decay", "none"]
-    if model == "sparc-1-frozen":
+    if model == "sparc-10-frozen":
         f = SPARC_FLAGS["sparc-9"]
         keep = [a for i, a in enumerate(f) if not (a == "--move" or (i and f[i - 1] == "--move"))]
         return [*keep, "--motion", "random", "--speed", "0", "--growth", "0", "--no-prune", "--epochs", str(CAP),

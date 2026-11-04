@@ -1,0 +1,16 @@
+{
+ "accuracy": 0.8748,
+ "loss": 0.612196,
+ "val_accuracy": 0.9414,
+ "epochs": 15,
+ "best_epoch": 12,
+ "seconds": 145.11,
+ "ms_per_image": 0.1758909090909091,
+ "predict_ms_per_image": 0.05811,
+ "params": 97618,
+ "ops": 100881,
+ "neurons": 167,
+ "ticks": 30,
+ "model_name": "SPARC-dev-10",
+ "wall": 154.66005449998192
+}

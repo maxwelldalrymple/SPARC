@@ -1,5 +1,5 @@
 {
- "sparc-1": {
+ "sparc-10": {
   "accuracy": 0.9767,
   "loss": 0.112968,
   "val_accuracy": 0.9754,
@@ -12,10 +12,10 @@
   "ops": 99886,
   "neurons": 167,
   "ticks": 30,
-  "model_name": "SPARC-1",
+  "model_name": "SPARC-dev-10",
   "wall": 58.75958870805334
  },
- "sparc-1-frozen": {
+ "sparc-10-frozen": {
   "accuracy": 0.9771,
   "loss": 0.093721,
   "val_accuracy": 0.975,

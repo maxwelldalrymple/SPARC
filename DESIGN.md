@@ -620,10 +620,13 @@ A third fewer ticks buys only 1.14x (expected ~1.3x from the profile): the per-s
 (the image's input weights, physics, rewiring, Adam) are a larger share than the profile suggested. Owner
 (2026-11-03): "Keep 30 ms" - SPARC-dev-9 stays at 30 ms per image. Reports: *benchmark_ticks-*, *ticks-timing*.
 
-## 2026-11-03: SPARC-1 released (= SPARC-dev-9), final benchmark
+## 2026-11-03: SPARC-dev-10 (= SPARC-dev-9 trained until it stops improving), final benchmark
 - 12 models x 12 data sets, official test splits, every model trained until it stopped improving (halve the rate after
   2 epochs without a better validation score, stop after 3, at most 25), best version scored once on the test set.
-- SPARC-1 76.2% average (8th of 12); dense net of the same shape 78.0 (-1.8, level on 7 sets), standard SNN 73.0
-  (+3.3), SPARC-1 frozen 76.4 (level on all 12: movement and rewiring add nothing measurable yet), small CNN 82.4.
+- SPARC-dev-10 76.2% average (8th of 12); dense net of the same shape 78.0 (-1.8, level on 7 sets), standard SNN 73.0
+  (+3.3), SPARC-dev-10 frozen 76.4 (level on all 12: movement and rewiring add nothing measurable yet), small CNN 82.4.
 - Speed on MNIST: 54.5 s / 18 epochs vs dense 5.4 s / 10; 0.0018 ms per look (30 looks per image).
-- Report: benchmarks/2026-11-03_1733_final-benchmark_sparc-1_run01.pdf; raw results in final/.
+- Report: benchmarks/2026-11-03_2012_final-benchmark_sparc-dev-10_run01.pdf; raw results in final/.
+- Owner, 2026-11-03: no release name. Back to dev names: the benchmarked model is SPARC-dev-10, the next is SPARC-dev-11.
+  "If frozen is better then this is pointless": the point is to inspect the model's shaping, so dev-11 must make
+  position and movement matter to what the network computes.
