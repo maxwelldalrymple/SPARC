@@ -118,7 +118,7 @@ class RealisticModel:
     def __init__(self, net: Network, input_size: int = MNIST_PIXELS, window: int = WINDOW,
                  falloff_scale: float | None = FALLOFF_SCALE, seed: int = 0, dale: bool = True,
                  gain: float = 1.0, readout: str = "spikes", conduction_speed: float = CONDUCTION_SPEED,
-                 receptive: float = 0.0):
+                 receptive: float = 0.0, learn_width: bool = False):
         self.net = net
         # experiments: gain scales every signal (synaptic and drive: higher firing rates); readout "voltage" reads the
         # answer from how charged each answer neuron gets on average instead of its spike count; conduction_speed sets
@@ -141,6 +141,10 @@ class RealisticModel:
         # a retina and each first-layer neuron sees only the pixels near it (Gaussian, `receptive` pixels wide), so
         # where a neuron moves decides what it looks at, and the error can steer it there. 0: every pixel, everywhere
         self.receptive = receptive
+        # learned widths: each neuron grows or narrows its own field (as real ones vary: small at the fovea, wide in
+        # the periphery), from `receptive` pixels to between 1 pixel and the whole image
+        self.learn_width = learn_width and receptive > 0
+        self.log_width = torch.zeros(len(self.first))
         if receptive > 0:
             side = int(round(math.sqrt(input_size)))
             (_, by, bz), (_, py, pz) = net.space.bounds, net.space.padding
@@ -169,7 +173,8 @@ class RealisticModel:
         if not getattr(self, "learn_positions", False):
             yz = yz.detach()
         d2 = ((self.pixel_yz[:, None, :] - yz[None, :, :]) ** 2).sum(dim=2)
-        return torch.exp(-d2 / (2 * self.field_width ** 2))
+        width = self.field_width * torch.exp(self.log_width) if self.learn_width else self.field_width
+        return torch.exp(-d2 / (2 * width ** 2))
 
     def effective_weights(self) -> torch.Tensor:
         net = self.net
@@ -263,7 +268,11 @@ class RealisticModel:
         return out
 
     def parameters(self):
-        return [self.net.weights, self.net.biases, self.w_in, self.threshold]
+        params = [self.net.weights, self.net.biases, self.w_in, self.threshold]
+        return [*params, self.log_width] if self.learn_width else params
 
     def after_step(self):
         self.threshold = self.threshold.detach().clamp(*THRESHOLD_RANGE)
+        if self.learn_width:  # between 1 pixel and the whole image
+            side = math.sqrt(len(self.pixel_yz))
+            self.log_width = self.log_width.detach().clamp(math.log(1 / self.receptive), math.log(side / self.receptive))

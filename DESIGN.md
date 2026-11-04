@@ -700,3 +700,12 @@ A third fewer ticks buys only 1.14x (expected ~1.3x from the profile): the per-s
   5 px patch can't see it. Without Organ A, 81 moving fields are within 0.7 of dev-9.
 - Next idea: let each neuron learn its own field width (real receptive fields vary: small at the fovea, large
   in the periphery), so organ-like images can widen their view.
+
+## 2026-11-03: learned field widths (--learn-width), 5 sets x 5 seeds
+- Each first-layer neuron learns its own field width (from 5 px, 1 px .. whole image). Seed 1: widths grew to a
+  median ~7-8 px (range 5-10).
+- 36 fields (dev-11 + learned widths) 79.26 vs dev-11 77.98 (+1.28): Organ A 85.7 vs 81.6 (+4.1), Fashion +0.9,
+  KMNIST +0.9, CIFAR +0.7, MNIST -0.2. Level with the same 36 neurons seeing the whole image (79.54).
+- 81 fields + learned widths 82.02 vs fixed 81.54 (+0.48): Organ A 90.8 vs 88.8 (+2.0), MNIST -0.4, others +0.2-0.3.
+  0.46 below its whole-image reference (82.48), 1.2 below dev-9 (83.24).
+- Not yet tested: frozen fields with learned widths (does movement still beat frozen once widths adapt?).

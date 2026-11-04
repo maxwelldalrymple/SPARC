@@ -1,0 +1,186 @@
+{
+ "label": "lw36-cifar10",
+ "data": "cifar10",
+ "norm": "centre",
+ "lr_decay": "cosine",
+ "date": "2026-11-03T22:53",
+ "epochs": 9,
+ "batch": 64,
+ "seeds": [
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "holdout": 2000,
+ "baseline_lr": 0.001,
+ "threads": 4,
+ "timing": "side by side (not fair)",
+ "tiers": {
+  "Peers": [],
+  "Ablations": [],
+  "Candidates": [],
+  "Experiments": [],
+  "Layouts": [],
+  "Sweep": [],
+  "Learning": [],
+  "Bottlenecks": [],
+  "Speed": [],
+  "Edges": [],
+  "Speed 7": [],
+  "References": [],
+  "Wiring": [],
+  "Wide comparison": []
+ },
+ "results": {
+  "s11-lw": {
+   "1": {
+    "accuracy": 0.3705,
+    "per_epoch": [
+     0.2765,
+     0.341,
+     0.3425,
+     0.348,
+     0.367,
+     0.3695,
+     0.37,
+     0.37,
+     0.3705
+    ],
+    "loss": 1.745032,
+    "params": 29240,
+    "ops": 29123,
+    "ms_per_image": 0.0585,
+    "seconds": 21.1,
+    "wall_seconds": 25.4,
+    "predict_ms_per_image": 0.0638,
+    "neurons": 82,
+    "ticks": 30
+   },
+   "2": {
+    "accuracy": 0.3515,
+    "per_epoch": [
+     0.29,
+     0.314,
+     0.334,
+     0.336,
+     0.335,
+     0.362,
+     0.3545,
+     0.3505,
+     0.3515
+    ],
+    "loss": 1.746426,
+    "params": 29274,
+    "ops": 29324,
+    "ms_per_image": 0.0603,
+    "seconds": 21.7,
+    "wall_seconds": 26.0,
+    "predict_ms_per_image": 0.0164,
+    "neurons": 82,
+    "ticks": 30
+   },
+   "3": {
+    "accuracy": 0.3715,
+    "per_epoch": [
+     0.2985,
+     0.311,
+     0.322,
+     0.359,
+     0.367,
+     0.372,
+     0.3685,
+     0.371,
+     0.3715
+    ],
+    "loss": 1.751198,
+    "params": 29231,
+    "ops": 29228,
+    "ms_per_image": 0.0595,
+    "seconds": 21.4,
+    "wall_seconds": 26.0,
+    "predict_ms_per_image": 0.0176,
+    "neurons": 82,
+    "ticks": 30
+   },
+   "4": {
+    "accuracy": 0.3625,
+    "per_epoch": [
+     0.2735,
+     0.311,
+     0.3435,
+     0.345,
+     0.3555,
+     0.355,
+     0.353,
+     0.36,
+     0.3625
+    ],
+    "loss": 1.756238,
+    "params": 29236,
+    "ops": 29286,
+    "ms_per_image": 0.0598,
+    "seconds": 21.5,
+    "wall_seconds": 26.0,
+    "predict_ms_per_image": 0.0153,
+    "neurons": 82,
+    "ticks": 30
+   },
+   "5": {
+    "accuracy": 0.3645,
+    "per_epoch": [
+     0.2895,
+     0.318,
+     0.3285,
+     0.3385,
+     0.3505,
+     0.3545,
+     0.368,
+     0.368,
+     0.3645
+    ],
+    "loss": 1.763966,
+    "params": 29295,
+    "ops": 29345,
+    "ms_per_image": 0.0604,
+    "seconds": 21.7,
+    "wall_seconds": 26.0,
+    "predict_ms_per_image": 0.0176,
+    "neurons": 82,
+    "ticks": 30
+   }
+  }
+ },
+ "summary": {
+  "s11-lw": {
+   "mean": 0.3641,
+   "sd": 0.008018728078691788,
+   "per_seed": [
+    0.3705,
+    0.3515,
+    0.3715,
+    0.3625,
+    0.3645
+   ],
+   "loss": 1.752572,
+   "params": 29255,
+   "ops": 29261,
+   "ms_per_image": 0.0597,
+   "seconds": 21.48,
+   "per_epoch": [
+    0.2856,
+    0.319,
+    0.3341,
+    0.3453,
+    0.355,
+    0.3626,
+    0.3628,
+    0.3639,
+    0.3641
+   ],
+   "acc_per_k_params": 1.2445735771662962,
+   "acc_per_m_ops": 1244.3183759953522
+  }
+ }
+}
