@@ -33,7 +33,7 @@ import numpy as np
 import torch
 
 from .model import FALLOFF_SCALE, falloff
-from .network import MNIST_PIXELS, Network, init_bounds
+from .network import MNIST_PIXELS, Network, _axis_positions, init_bounds
 from .spiking import spike_fn
 
 WINDOW = 60  # ms (ticks) per look at the image
@@ -117,7 +117,8 @@ class RealisticModel:
 
     def __init__(self, net: Network, input_size: int = MNIST_PIXELS, window: int = WINDOW,
                  falloff_scale: float | None = FALLOFF_SCALE, seed: int = 0, dale: bool = True,
-                 gain: float = 1.0, readout: str = "spikes", conduction_speed: float = CONDUCTION_SPEED):
+                 gain: float = 1.0, readout: str = "spikes", conduction_speed: float = CONDUCTION_SPEED,
+                 receptive: float = 0.0):
         self.net = net
         # experiments: gain scales every signal (synaptic and drive: higher firing rates); readout "voltage" reads the
         # answer from how charged each answer neuron gets on average instead of its spike count; conduction_speed sets
@@ -136,6 +137,19 @@ class RealisticModel:
         gen = torch.Generator().manual_seed(seed + 2)
         bound = init_bounds(torch.tensor(input_size))
         self.w_in = (torch.rand(input_size, len(self.first), generator=gen) * 2 - 1) * bound
+        # receptive fields (SPARC-dev-11, owner: "what do neurons do in real life"): the image lies on the left wall like
+        # a retina and each first-layer neuron sees only the pixels near it (Gaussian, `receptive` pixels wide), so
+        # where a neuron moves decides what it looks at, and the error can steer it there. 0: every pixel, everywhere
+        self.receptive = receptive
+        if receptive > 0:
+            side = int(round(math.sqrt(input_size)))
+            (_, by, bz), (_, py, pz) = net.space.bounds, net.space.padding
+            ys, zs = _axis_positions(side, by, py), _axis_positions(side, bz, pz)
+            gy, gz = torch.meshgrid(ys.flip(0), zs, indexing="ij")  # image row 0 is the top
+            self.pixel_yz = torch.stack([gy.flatten(), gz.flatten()], dim=1).float()
+            self.field_width = receptive * float(ys[1] - ys[0] if side > 1 else 1.0)  # pixels -> space units
+            seen = self.fields().detach().sum(dim=0)  # pixels each neuron effectively sees: start weights to match
+            self.w_in = (torch.rand(input_size, len(self.first), generator=gen) * 2 - 1) / seen.sqrt()
         self.threshold = torch.full((net.num_nodes,), THRESHOLD)
         # Dale's law: +1 excitatory, -1 inhibitory, fixed for life (outputs excitatory)
         self.sign = torch.ones(net.num_nodes)
@@ -148,6 +162,14 @@ class RealisticModel:
         self._spikes_btn = None  # the compiled engine's own (batch, ticks, N) record, turned only when read
         self.last_charge = None  # (ticks, 1, N) first image only: (V - rest) / (threshold - rest), 0..1
         self.last_voltage = None  # (ticks, 1, N) first image only: mV, V_PEAK on spike ticks
+
+    def fields(self) -> torch.Tensor:
+        """(pixels, first-layer neurons): how strongly each neuron sees each pixel, from where it is now."""
+        yz = self.net.positions[self.first][:, 1:]
+        if not getattr(self, "learn_positions", False):
+            yz = yz.detach()
+        d2 = ((self.pixel_yz[:, None, :] - yz[None, :, :]) ** 2).sum(dim=2)
+        return torch.exp(-d2 / (2 * self.field_width ** 2))
 
     def effective_weights(self) -> torch.Tensor:
         net = self.net
@@ -163,7 +185,8 @@ class RealisticModel:
         batch, n = x.shape[0], net.num_nodes
         dtype = x.dtype
         drive = torch.zeros(batch, n, dtype=dtype)
-        drive[:, self.first] = x @ self.w_in.to(dtype)
+        w_in = self.w_in * self.fields() if self.receptive > 0 else self.w_in
+        drive[:, self.first] = x @ w_in.to(dtype)
         drive = (drive + net.biases.to(dtype)) * DRIVE_GAIN * self.gain * (1 - MEM_DECAY)  # mV per ms
         eff = (self.effective_weights() * SYN_GAIN * self.gain).to(dtype)
         delay = conduction_delays(net, self.conduction_speed)

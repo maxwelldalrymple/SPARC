@@ -630,3 +630,13 @@ A third fewer ticks buys only 1.14x (expected ~1.3x from the profile): the per-s
 - Owner, 2026-11-03: no release name. Back to dev names: the benchmarked model is SPARC-dev-10, the next is SPARC-dev-11.
   "If frozen is better then this is pointless": the point is to inspect the model's shaping, so dev-11 must make
   position and movement matter to what the network computes.
+
+## 2026-11-03: SPARC-dev-11 test: receptive fields (--receptive 3), 5 sets x 5 seeds, 9 epochs
+- Why frozen matched full until now: 95% of the learned values (pixels -> first layer) were a dense layer position
+  never touched, and with falloff 0 the loss had no gradient to positions, so learned movement had no error signal.
+- dev-11: the image lies on the left wall; each first-layer neuron sees pixels near it (Gaussian, 3 pixels wide),
+  so the error now reaches positions. Averages: dev-9 83.24, dev-9 frozen 83.02, dev-11 80.86, dev-11 frozen 81.18.
+  Organ A: 94.6 -> 86.8 (needs a wide view); others within ~1.5.
+- Verdict: fails both tests. Movement still adds nothing (dev-11 vs its frozen -0.3), and 3-pixel fields cost 2.4.
+  Not adopted as the default; --receptive stays as an option. Next: measure how far fields actually move, then
+  try a stronger push and wider fields, one at a time.

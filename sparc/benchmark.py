@@ -139,6 +139,9 @@ DESCRIPTIONS = {
     "s8-grow": "SPARC-dev-8 growing connections 4x as readily (growth 0.6 instead of 0.15)",
     "s8-nosettle": "SPARC-dev-8 without the critical period (rewiring and movement never fade)",
     "s8-light": "SPARC-dev-8 as the owner meant distance: no falloff, signals at light speed (every delay one tick)",
+    "sparc-11": "SPARC-dev-11: SPARC-dev-9 with receptive fields (each first-layer neuron sees only the pixels near it)",
+    "s9-static": "SPARC-dev-9 neurons and wiring, frozen in place, no rewiring (what movement and rewiring add)",
+    "s11-static": "SPARC-dev-11 frozen in place, no rewiring: receptive fields stay where they start",
     "s9-w20": "SPARC-dev-9 looking at each image for 20 ms instead of 30 (a third less simulation)",
     "s9-w25": "SPARC-dev-9 looking at each image for 25 ms instead of 30",
     "s8-light-long": "SPARC-dev-8 with light-speed distance, trained 9 epochs with a cooling learning rate",
@@ -176,7 +179,7 @@ BASELINES = ("logistic", "mlp-layout", "mlp-128", "cnn", "mlp-w3", "mlp-w2", "cn
 SPARC_MODELS = ("snn-standard", "sparc", "sparc-no-move", "sparc-no-rewire", "sparc-static",
                 "sparc-guided", "sparc-learned", "sparc-settle", "sparc-2",
                 "sparc-3", "sparc-3-long", "s2-gain", "s2-voltage", "s2-fast", "s2-window", "s2-nodale", "s2-dense", "s2-reach",
-                "sparc-3-w3", "sparc-3-w2", "snn-w3", "snn-w2", "sparc-4", "sparc-5", "sparc-6", "sparc-7", "sparc-8", "sparc-9", "s9-w20", "s9-w25", "s8-static", *WIRING, *LEARNING, *BOTTLENECKS, *SPEED, *EDGES, *SPEED7)
+                "sparc-3-w3", "sparc-3-w2", "snn-w3", "snn-w2", "sparc-4", "sparc-5", "sparc-6", "sparc-7", "sparc-8", "sparc-9", "s9-w20", "s9-w25", "s8-static", "sparc-11", "s9-static", "s11-static", *WIRING, *LEARNING, *BOTTLENECKS, *SPEED, *EDGES, *SPEED7)
 # how each spiking model is run (sparc.run --dataset plus these)
 # the standard spiking net: textbook neurons, every connection, no space or physics
 SNN = ["--neuron", "spiking", "--density", "1", "--falloff", "0", "--motion", "random", "--speed", "0",
@@ -227,12 +230,19 @@ SPARC_FLAGS = {
     "s8-static": ["--rewire", "guided", "--settle", "--conduction-speed", "300", "--readout", "voltage", "--layers",
                   WIDE["w2"][0], "--bounds", WIDE["w2"][1], "--slope", "5", "--gain", "0.4", "--batch", "256", "--ticks",
                   "30", "--lr", "0.006", "--motion", "random", "--speed", "0", "--growth", "0", "--no-prune"],
+    # frozen versions of dev-9 and dev-11 (2026-11-03: does movement earn its keep?)
+    **{k: ["--rewire", "guided", "--conduction-speed", "1e9", "--falloff", "0", "--density", "0.5", "--readout", "voltage",
+           "--layers", WIDE["w2"][0], "--bounds", WIDE["w2"][1], "--slope", "5", "--gain", "0.4", "--batch", "256",
+           "--ticks", "30", "--lr", "0.006", "--epochs", "9", "--lr-decay", "cosine", "--motion", "random", "--speed", "0",
+           "--growth", "0", "--no-prune", *extra] for k, extra in {"s9-static": [], "s11-static": ["--receptive", "3"]}.items()},
     # SPARC-dev-8 with one wiring rule loosened each (2026-11-03: are the rules holding connections back?)
     **{k: [*(f for f in S8 if f != "--settle" or k != "s8-nosettle"), *extra] for k, extra in {
         "s8-d50": ["--density", "0.5"], "s8-d100": ["--density", "1"], "s8-nofall": ["--falloff", "0"],
         "s8-grow": ["--growth", "0.6"], "s8-nosettle": [],
         "s8-light": ["--falloff", "0", "--conduction-speed", "1e9"],
         "sparc-9": ["--falloff", "0", "--conduction-speed", "1e9", "--density", "0.5", "--epochs", "9", "--lr-decay", "cosine"],
+        "sparc-11": ["--falloff", "0", "--conduction-speed", "1e9", "--density", "0.5", "--epochs", "9", "--lr-decay",
+                     "cosine", "--receptive", "3"],
         **{f"s9-w{t}": ["--falloff", "0", "--conduction-speed", "1e9", "--density", "0.5", "--epochs", "9", "--lr-decay",
                         "cosine", "--ticks", str(t)] for t in (20, 25)},
         "s8-light-long": ["--falloff", "0", "--conduction-speed", "1e9", "--epochs", "9", "--lr-decay", "cosine"],
@@ -539,7 +549,7 @@ def main() -> None:
     if args.reuse:
         old = json.loads(Path(args.reuse).read_text())
         same = (old["epochs"] == args.epochs and old["batch"] == args.batch and old["seeds"] == seeds
-                and old.get("data", "mnist") == args.data and old.get("norm", "none") == args.norm and old.get("lr_decay", "none") == args.lr_decay and old.get("threads") == args.threads and old.get("timing") == "each model alone")
+                and old.get("data", "mnist") == args.data and old.get("norm", "none") == args.norm and old.get("lr_decay", "none") == args.lr_decay and old.get("threads") == args.threads and old.get("timing") == ("side by side (not fair)" if args.parallel else "each model alone"))
         if not same:
             raise SystemExit("--reuse: that benchmark ran under different conditions")
         for m in models:

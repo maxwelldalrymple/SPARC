@@ -89,6 +89,9 @@ def main() -> None:
                         help="dynamics: distance personal space reaches (shorter = no net outward push on a grid's edge)")
     parser.add_argument("--repulsion", type=float, default=DEFAULT_REPULSION,
                         help="dynamics: personal space - how hard every pair of nodes pushes apart (0 = off)")
+    parser.add_argument("--receptive", type=float, default=0.0,
+                        help="receptive fields (SPARC-dev-11): each first-layer neuron sees only the pixels near it, this "
+                             "many pixels wide (Gaussian), the image lying on the left wall; 0 = every pixel (the default)")
     parser.add_argument("--density", type=float, default=0.2,
                         help="starting wiring: fraction of possible connections, nearer ones likelier (1 = fully connected)")
     parser.add_argument("--growth", type=float, default=GROWTH_RATE,
@@ -232,7 +235,8 @@ def main() -> None:
               and args.ticks == 30 and args.lr == 0.006 and not args.falloff and args.conduction_speed >= 1e8
               and args.density == 0.5 and ((args.epochs == 9 and args.lr_decay == "cosine") or args.final))
     # SPARC-dev-9 trained until it stops improving (--final) is SPARC-dev-10 (owner, 2026-11-03: back to dev names)
-    version = ("SPARC-dev-10" if args.final else "SPARC-dev-9") if sparc9 else "SPARC-dev-8" if sparc8 else "SPARC-dev-7" if sparc7 else "SPARC-dev-6" if sparc6 else "SPARC-dev-5" if sparc5 else "SPARC-dev-4" if sparc4 else "SPARC-dev-3" if sparc3 else "SPARC-dev-2" if sparc2 else MODEL
+    # SPARC-dev-11: SPARC-dev-9 with receptive fields (position decides what each first-layer neuron sees)
+    version = ("SPARC-dev-11" if args.receptive > 0 else "SPARC-dev-10" if args.final else "SPARC-dev-9") if sparc9 else "SPARC-dev-8" if sparc8 else "SPARC-dev-7" if sparc7 else "SPARC-dev-6" if sparc6 else "SPARC-dev-5" if sparc5 else "SPARC-dev-4" if sparc4 else "SPARC-dev-3" if sparc3 else "SPARC-dev-2" if sparc2 else MODEL
     exact = sparc9 or sparc3 or sparc6 or sparc7 or sparc8 or (sparc2 and args.conduction_speed == 100.0 and args.readout == "spikes" and args.gain == 1.0)
     recorder.meta["model"] = (version if exact or not experiment else f"{version} variant") if full else f"{MODEL} variant"
     recorder.meta["experiment"] = {"rewire": args.rewire, "move": args.move, "settle": args.settle,
@@ -250,7 +254,7 @@ def main() -> None:
         if not args.no_train:
             if args.neuron == "realistic":
                 model = RealisticModel(net, window=args.ticks or REALISTIC_WINDOW, gain=args.gain, readout=args.readout,
-                                       conduction_speed=args.conduction_speed,
+                                       conduction_speed=args.conduction_speed, receptive=args.receptive,
                                        falloff_scale=args.falloff or None, seed=args.seed, dale=not args.no_dale)
             elif args.neuron == "spiking":
                 model = SpikingModel(net, ticks=args.ticks or SPIKE_TICKS, falloff_scale=args.falloff or None,
