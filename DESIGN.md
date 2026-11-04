@@ -820,3 +820,9 @@ A third fewer ticks buys only 1.14x (expected ~1.3x from the profile): the per-s
   the end of each 1 ms tick, which for a channel neuron lands anywhere on the spike (+48 mV peak, after-dip, rising
   phase), so "how close to firing" is noisy and the layer-1 signal misleads, as before the sliding-baseline fix.
   Candidate fix: gate from the tick's average subthreshold voltage. Not adopted yet.
+- Gate from the tick's average subthreshold voltage (SUBTHRESHOLD_CAP -40 mV): moving 72.35%, frozen 81.45% - no
+  better, so instant sampling wasn't the cause (kept: it is the more faithful gate).
+- What the runs show: homeostasis drives every bias to ~+1.3-1.5 (about rheobase: ~2 uA/cm^2 from the bias alone), so
+  the channel network is bias-dominated and the image only nudges it (INPUT_GAIN 0.5 is likely too low). Moving fields
+  travel only ~4.5 px with no crowding, but some moved layer-1 neurons get overdriven (bias pushed down to ~0, vs
+  >= 1.42 frozen). Next candidate: calibrate INPUT_GAIN so the image, not the bias, drives firing.

@@ -17,6 +17,9 @@ channels. Units: mV, ms, uA/cm^2, mS/cm^2, uF/cm^2 (C = 1, so a current of 1 uA/
 Integration: gates by the exponential (Rush-Larsen) method, exact for each gate at fixed V over a step; V by forward
 Euler; DT = 0.025 ms (40 steps per 1 ms tick). A spike is counted when V rises through SPIKE_AT (-20 mV).
 
+Local learning's gate reads each tick's average voltage below the spike (capped at SUBTHRESHOLD_CAP), not V at
+one instant.
+
 Synaptic input and drive arrive as current (the same units the integrate-and-fire neuron uses as mV per ms), scaled by
 INPUT_GAIN. Answer neurons stay passive integrators (they read out, they don't fire), as in local learning.
 """
@@ -33,6 +36,7 @@ DT = 0.025  # ms per integration step
 SPIKE_AT = -20.0  # mV: a spike is counted when V rises through this
 INPUT_GAIN = 0.5  # uA/cm^2 per unit of the model's input current (calibrated: ~20 Hz under homeostasis)
 V_START = -70.0
+SUBTHRESHOLD_CAP = -40.0  # mV: the gate's voltage average counts the spike itself as this (just past threshold)
 
 
 @numba.njit(cache=True, inline="always")
@@ -110,6 +114,7 @@ def forward_hh(drive, ptr, o_dst, o_delay, o_eff, max_delay, is_out, n_out, tick
                 current = input_gain * (i[k] + drive[b, k])  # uA/cm^2, held over the tick
                 fired = False
                 vk, mk, hk, nk, pk = v[k], m[k], h[k], n[k], p[k]
+                v_sum = 0.0  # the tick's average voltage below the spike (capped at SUBTHRESHOLD_CAP)
                 for _ in range(steps):
                     am, bm, ah, bh, an, bn, p_inf, tau_p = _rates(vk)
                     mk = _gate(mk, am, bm, DT)
@@ -122,11 +127,14 @@ def forward_hh(drive, ptr, o_dst, o_delay, o_eff, max_delay, is_out, n_out, tick
                     if vk < SPIKE_AT <= v_new:
                         fired = True
                     vk = v_new
+                    v_sum += vk if vk < SUBTHRESHOLD_CAP else SUBTHRESHOLD_CAP
                 v[k], m[k], h[k], n[k], p[k] = vk, mk, hk, nk, pk
                 s = 1.0 if fired else 0.0
                 spikes[b, t, k] = s
                 count[b, k] += s
-                xs[b, t, k] = (vk - level_ref) / gap
+                # the local gate reads how depolarised the neuron was over the whole ms (as NMDA receptors sense
+                # sustained depolarisation), not V at one instant, which can land anywhere on a spike
+                xs[b, t, k] = (v_sum / steps - level_ref) / gap
                 if b == 0:
                     c = (vk - v_rest) / (level_ref - v_rest)
                     charge[t, k] = 0.0 if c < 0 else (1.0 if c > 1 else c)
