@@ -92,6 +92,12 @@ def main() -> None:
     parser.add_argument("--push", type=float, default=1.0,
                         help="learned movement: how hard the error pushes nodes, times the starting weight pulls (1 = "
                              "as strong as them, the default)")
+    parser.add_argument("--retina", action="store_true",
+                        help="receptive fields stay on the image: first-layer neurons can't move past its edge (as "
+                             "real receptive fields can't leave the eye)")
+    parser.add_argument("--tiling", type=float, default=0.0,
+                        help="first layer keeps its spacing as it moves, like retinal mosaics (0 = off): a neuron crowded "
+                             "by its neighbours is pushed back apart, this many times as hard as the error pushes it")
     parser.add_argument("--receptive", type=float, default=0.0,
                         help="receptive fields (SPARC-dev-11): each first-layer neuron sees only the pixels near it, this "
                              "many pixels wide (Gaussian), the image lying on the left wall; 0 = every pixel (the default)")
@@ -329,6 +335,44 @@ def main() -> None:
                 motion.pull_scale = args.pull_share  # 0 (the default): only the error and personal space move nodes
             mean = float(np.linalg.norm(g, axis=1).mean()) or 1.0
             motion.external = -g / mean * push_size * args.push  # downhill on the loss (x --push the old pulls)
+            if args.tiling > 0:
+                first = trainer.model.first.numpy()
+                push = float(np.linalg.norm(motion.external[first], axis=1).mean())
+                motion.external[first, 1:] += args.tiling * push * (crowding(motion.pos[first]) - tiling_start) / 0.25
+
+    first_yz = net.positions[net.node_layer == 0][:, 1:].double().numpy()
+    tile_spacing = float(np.sort(np.linalg.norm(first_yz[:, None] - first_yz[None], axis=2), axis=1)[:, 1].mean())
+
+    retina_first = torch.nonzero(net.node_layer == 0).flatten().numpy()
+    retina_lo = np.array(net.space.padding[1:], dtype=float)  # the image spans the padded area, like the layers
+    retina_hi = np.array(net.space.bounds[1:], dtype=float) - retina_lo
+
+    def keep_on_retina():
+        """First-layer neurons stop at the image's edge (y and z): a neuron that would leave it is held there, its
+        outward speed dropped."""
+        yz = motion.pos[retina_first, 1:]
+        held = np.clip(yz, retina_lo, retina_hi)
+        stopped = held != yz
+        if stopped.any():
+            vel = motion.vel[retina_first, 1:]
+            vel[stopped] = 0.0
+            motion.vel[retina_first, 1:] = vel
+            motion.pos[retina_first, 1:] = held
+            net.positions = torch.from_numpy(motion.pos.astype(np.float32))
+            motion.net.positions = net.positions
+
+    def crowding(pos):
+        """(n, 2): each first-layer neuron's push away from its neighbours along y and z, stronger the closer they are
+        (exp(-distance / the starting spacing)). Tiling pushes by how much this differs from the starting grid, so an
+        even mosaic feels nothing and a crowded neuron is pushed back apart (the grid's edges aren't pushed outward)."""
+        yz = pos[:, 1:]
+        diff = yz[:, None, :] - yz[None, :, :]
+        d = np.linalg.norm(diff, axis=2)
+        np.fill_diagonal(d, np.inf)
+        d = np.maximum(d, 1e-6)  # two neurons held at the same spot on the edge: no direction, no push
+        return (diff / d[..., None] * np.exp(-d / tile_spacing)[..., None]).sum(axis=1)
+
+    tiling_start = crowding(net.positions[net.node_layer == 0].double().numpy())
 
     if args.motion == "dynamics":
         recorder.meta["physics"] = {
@@ -494,6 +538,8 @@ def main() -> None:
             pruned_now += rewiring.pruned
         steer_motion()
         motion.step()
+        if args.retina and args.motion == "dynamics":
+            keep_on_retina()
         train_seconds += time.perf_counter() - step_start  # learning + rewiring + physics, not saving or testing
         train_images += len(rows)
         steps += 1

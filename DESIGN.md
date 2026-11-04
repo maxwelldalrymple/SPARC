@@ -649,3 +649,13 @@ A third fewer ticks buys only 1.14x (expected ~1.3x from the profile): the per-s
 - Reading: position now changes results (by up to 2 points), but the greedy push only helps where the useful
   pixels sit together (centred digits). On spread-out images the fields likely crowd and leave parts unseen.
   Next candidates: tiling (neurons of a layer keep their spacing, like retinal mosaics) and wider fields.
+
+## 2026-11-03: dev-11 retina (--retina) and tiling (--tiling), 5 sets x 5 seeds, push 64
+- Push 64 alone left 16 of 121 first-layer neurons off the image (seeing nothing). --retina holds them on it: 0 off.
+  Tiling at full strength oscillated and threw the layer to the walls; 0.1 was stable once a 0/0 at the edge was fixed.
+- Averages: dev-9 83.24, dev-11 frozen 81.18, push 64 80.56, push 64 + retina 81.08, + tiling 0.1 79.64.
+  Retina vs frozen per set: MNIST +0.2, Fashion 0, KMNIST -0.1, Organ A +0.3, CIFAR -0.9: level. Tiling: worse on
+  every set (-1 to -2). Not adopted.
+- Reading: with 121 overlapping fields an even fixed grid already covers the image; moving them can only rearrange
+  coverage, and the weights adapt to any placement. Position will only pay where placement is scarce (fewer fields
+  than the image needs, like a fovea) or where it decides who connects to whom deeper in the network.
