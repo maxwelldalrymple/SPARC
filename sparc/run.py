@@ -114,6 +114,16 @@ def main() -> None:
     parser.add_argument("--ion-channels", action="store_true",
                         help="Hodgkin-Huxley-type neurons (sodium, potassium, slow potassium, leak; Pospischil et al. "
                              "2008) instead of integrate-and-fire; needs --local-learning; about 40x the compute")
+    parser.add_argument("--interneurons", action="store_true",
+                        help="ion channels: inhibitory neurons are fast-spiking interneurons (FS channel set)")
+    parser.add_argument("--conductance-synapses", action="store_true",
+                        help="ion channels: AMPA, NMDA (magnesium-blocked) and GABA-A conductances instead of current")
+    parser.add_argument("--stp", action="store_true",
+                        help="ion channels: short-term plasticity (excitatory synapses tire, inhibitory ones build up)")
+    parser.add_argument("--release-p", type=float, default=1.0,
+                        help="ion channels: each synaptic release succeeds with this probability (real synapses ~0.1-0.9)")
+    parser.add_argument("--noise", type=float, default=0.0,
+                        help="ion channels: membrane noise, mV per sqrt(ms) (channel and background-synapse noise)")
     parser.add_argument("--shortcut", action="store_true",
                         help="the answer neurons also hear every first-layer neuron directly (shortcut connections)")
     parser.add_argument("--local-learning", action="store_true",
@@ -335,7 +345,11 @@ def main() -> None:
                                        learn_width=args.learn_width, local_wiring=args.local_wiring,
                                        fixed_wiring=args.fixed_wiring, wiring_rate=args.wiring_rate,
                                        fixed_input=args.fixed_input, local_learning=args.local_learning,
-                                       ion_channels=args.ion_channels, falloff_scale=args.falloff or None, seed=args.seed, dale=not args.no_dale)
+                                       ion_channels=args.ion_channels,
+                                       channel_options={"interneurons": args.interneurons,
+                                                        "conductance": args.conductance_synapses, "stp": args.stp,
+                                                        "release_p": args.release_p, "noise": args.noise},
+                                       falloff_scale=args.falloff or None, seed=args.seed, dale=not args.no_dale)
             elif args.neuron == "spiking":
                 model = SpikingModel(net, ticks=args.ticks or SPIKE_TICKS, falloff_scale=args.falloff or None,
                                      seed=args.seed)

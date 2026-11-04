@@ -124,7 +124,7 @@ class RealisticModel:
                  gain: float = 1.0, readout: str = "spikes", conduction_speed: float = CONDUCTION_SPEED,
                  receptive: float = 0.0, learn_width: bool = False, local_wiring: float = 0.0,
                  fixed_wiring: bool = False, wiring_rate: float = 1.0, fixed_input: bool = False,
-                 local_learning: bool = False, ion_channels: bool = False):
+                 local_learning: bool = False, ion_channels: bool = False, channel_options: dict | None = None):
         self.net = net
         # experiments: gain scales every signal (synaptic and drive: higher firing rates); readout "voltage" reads the
         # answer from how charged each answer neuron gets on average instead of its spike count; conduction_speed sets
@@ -175,6 +175,12 @@ class RealisticModel:
         # ion channels (2026-11-04): Hodgkin-Huxley-type neurons (sodium, potassium, slow potassium, leak: sparc.ionchannels)
         # instead of integrate-and-fire; needs local learning (the channel engine has no backward pass)
         self.ion_channels = ion_channels
+        # batch-1 physiology for ion-channel neurons (2026-11-04): interneurons, conductance synapses (AMPA, NMDA,
+        # GABA-A), short-term plasticity (stp), release_p (vesicle release probability), noise (mV per sqrt ms)
+        self.channel_options = dict(channel_options or {})
+        if ion_channels:
+            from . import ionchannels
+            ionchannels.seed_noise(seed)
         if ion_channels and not local_learning:
             raise ValueError("ion channels need local learning (no backpropagation through the channel engine)")
         start = (net.node_layer[net.edge_src] == 0) & (net.node_layer[net.edge_dst] == 1)
@@ -316,7 +322,10 @@ class RealisticModel:
                                                   eff.detach().double().numpy(), n)
         spikes, xs, out, count, charge, shown = ionchannels.forward_hh(
             d, ptr, o_dst, o_delay, o_eff, int(delay.max()) if len(delay) else 0, is_out, len(self.outputs), self.ticks,
-            VOLTAGE_SCALE, MEM_DECAY, SYN_DECAY, V_REST, GAP, THRESHOLD, ionchannels.INPUT_GAIN)
+            VOLTAGE_SCALE, MEM_DECAY, SYN_DECAY, V_REST, GAP, THRESHOLD, ionchannels.INPUT_GAIN,
+            (self.sign < 0).numpy(), self.channel_options.get("interneurons", False),
+            self.channel_options.get("conductance", False), self.channel_options.get("stp", False),
+            float(self.channel_options.get("release_p", 1.0)), float(self.channel_options.get("noise", 0.0)))
         self._count, self._xs, self._spikes_btn, self._last_spikes = count, xs, spikes, None
         self.rates = torch.from_numpy(count / self.ticks).float()
         self.last_charge = torch.from_numpy(charge).float()[:, None] if self.trace else None

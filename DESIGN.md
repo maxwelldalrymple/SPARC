@@ -833,3 +833,12 @@ A third fewer ticks buys only 1.14x (expected ~1.3x from the profile): the per-s
   integrate-and-fire (83.9); moving is close to level but not ahead yet (integrate-and-fire dev-13: 86.15 moving).
 - Push for ion-channel neurons, MNIST seed 1, 9 epochs: push 64 83.3%, 16 84.55%, 4 87.8% (frozen 84.3). Push 4:
   +3.5 over frozen and above integrate-and-fire dev-13 (86.15). One seed so far.
+
+## 2026-11-04: the rest of the checklist (owner: "Let's do the rest of the list"), batch 1 (ion-channel engine)
+- Switches (all off by default): --interneurons (inhibitory neurons are fast-spiking: g_Kd 10, g_L 0.15, no M
+  current; Pospischil 2008), --conductance-synapses (AMPA tau 5 ms / NMDA tau 100 ms with Jahr-Stevens Mg block,
+  E 0 mV / GABA-A tau 10 ms, E -80 mV; SYN_G = INPUT_GAIN / 60 per unit weight), --stp (Tsodyks-Markram: excitatory
+  depressing U 0.5, tau_rec 800 ms; inhibitory facilitating U 0.03, tau_rec 100, tau_fac 1000), --release-p (each
+  vesicle release succeeds with this probability), --noise (Langevin membrane noise, mV/sqrt(ms)), and realistic
+  conduction speed via --conduction-speed 300 (space units per ms).
+- All on, 1 epoch MNIST: 56%, ~1,570 synaptic events per image. Each alone + all combined, 9 epochs, running.

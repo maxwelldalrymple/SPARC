@@ -36,6 +36,17 @@ DT = 0.025  # ms per integration step
 SPIKE_AT = -20.0  # mV: a spike is counted when V rises through this
 INPUT_GAIN = 8.0  # uA/cm^2 per unit of input current (calibrated 2026-11-04: the image, not the bias, drives firing)
 V_START = -70.0
+# fast-spiking interneurons (Pospischil et al. 2008): stronger delayed rectifier, more leak, no M current
+FS_G_KD, FS_G_L = 10.0, 0.15  # mS/cm^2
+# synapse types (conductance-based): reversal potentials (mV) and decay time constants (ms)
+E_AMPA, E_NMDA, E_GABA = 0.0, 0.0, -80.0
+TAU_AMPA, TAU_NMDA, TAU_GABA = 5.0, 100.0, 10.0
+MG_MM = 1.0  # extracellular magnesium, mM (NMDA block)
+SYN_G = INPUT_GAIN / 60.0  # mS/cm^2 per unit of effective weight: ~the same current at rest (60 mV from E_AMPA)
+NMDA_RATIO = 0.1  # NMDA conductance per AMPA (its 100 ms decay makes up the rest)
+# short-term plasticity (Tsodyks & Markram 1997; Markram et al. 1998): use U, recovery and facilitation (ms)
+U_E, TAU_REC_E = 0.5, 800.0  # excitatory: depressing
+U_I, TAU_REC_I, TAU_FAC_I = 0.03, 100.0, 1000.0  # inhibitory: facilitating
 SUBTHRESHOLD_CAP = -40.0  # mV: the gate's voltage average counts the spike itself as this (just past threshold)
 
 
@@ -48,9 +59,9 @@ def _xexp(x, k):
 
 
 @numba.njit(cache=True, inline="always")
-def _rates(v):
+def _rates(v, vt=V_T):
     """alpha and beta of m, h, n, and p_inf, tau_p at voltage v (Pospischil et al. 2008, Traub & Miles 1991)."""
-    u = v - V_T
+    u = v - vt
     am = 0.32 * _xexp(-(u - 13.0), 4.0)  # -0.32 (u - 13) / (exp(-(u - 13) / 4) - 1)
     bm = 0.28 * _xexp(u - 40.0, 5.0)  # 0.28 (u - 40) / (exp((u - 40) / 5) - 1)
     ah = 0.128 * np.exp(-(u - 17.0) / 18.0)
@@ -76,20 +87,49 @@ def steady_gates(v):
     return am / (am + bm), ah / (ah + bh), an / (an + bn), p_inf
 
 
+@numba.njit(cache=True)
+def seed_noise(seed):
+    np.random.seed(seed)
+
+
+@numba.njit(cache=True, inline="always")
+def _mg_block(v):
+    """NMDA receptors' magnesium block (Jahr & Stevens 1990), [Mg2+] = MG_MM."""
+    return 1.0 / (1.0 + MG_MM / 3.57 * np.exp(-0.062 * v))
+
+
 @numba.njit(parallel=True, fastmath=False, cache=True)
 def forward_hh(drive, ptr, o_dst, o_delay, o_eff, max_delay, is_out, n_out, ticks, voltage_scale, mem_decay,
-               syn_decay, v_rest, gap, level_ref, input_gain):
+               syn_decay, v_rest, gap, level_ref, input_gain, inhibitory, fast_spiking, conductance, stp, release_p,
+               noise_sd):
     """One look at the images with ion-channel neurons; returns what the integrate-and-fire engine returns
-    (spikes, xs, out, count, charge, shown). Answer neurons (is_out >= 0) integrate passively, never fire."""
+    (spikes, xs, out, count, charge, shown). Answer neurons (is_out >= 0) integrate passively, never fire.
+    inhibitory (N bools): the neuron's synapses are GABA-A (with conductance) and facilitate (with stp);
+    fast_spiking: inhibitory neurons are fast-spiking interneurons (FS channels, no M current); conductance: AMPA,
+    NMDA (Mg-blocked) and GABA-A conductances instead of injected current; stp: Tsodyks-Markram short-term depression
+    (excitatory) / facilitation (inhibitory); release_p: each delivery succeeds with this probability; noise_sd:
+    membrane noise, mV per sqrt(ms) (Langevin)."""
     B, N = drive.shape
     R = max_delay + 1
     steps = int(round(1.0 / DT))
     spikes = np.zeros((B, ticks, N), dtype=drive.dtype)
-    xs = np.zeros((B, ticks, N), dtype=drive.dtype)  # (V - level_ref) / gap at the tick's end: the local gate's input
+    xs = np.zeros((B, ticks, N), dtype=drive.dtype)
     out = np.zeros((B, n_out), dtype=drive.dtype)
     count = np.zeros((B, N), dtype=drive.dtype)
     charge = np.zeros((ticks, N), dtype=drive.dtype)
     shown = np.zeros((ticks, N), dtype=drive.dtype)
+    # per-neuron channel set: regular-spiking pyramidal cells, or fast-spiking interneurons (Pospischil et al. 2008)
+    g_na = np.full(N, G_NA)
+    g_kd = np.full(N, G_KD)
+    g_m = np.full(N, G_M)
+    g_l = np.full(N, G_L)
+    for k in range(N):
+        if fast_spiking and inhibitory[k]:
+            g_kd[k], g_m[k], g_l[k] = FS_G_KD, 0.0, FS_G_L
+    d_ampa, d_nmda, d_gaba = np.exp(-1.0 / TAU_AMPA), np.exp(-1.0 / TAU_NMDA), np.exp(-1.0 / TAU_GABA)
+    rec_e, rec_i = 1.0 - np.exp(-1.0 / TAU_REC_E), 1.0 - np.exp(-1.0 / TAU_REC_I)
+    fac_i = 1.0 - np.exp(-1.0 / TAU_FAC_I)
+    noise_step = noise_sd * np.sqrt(DT)
     m0, h0, n0, p0 = steady_gates(V_START)
     for b in numba.prange(B):
         v = np.full(N, V_START)
@@ -97,33 +137,51 @@ def forward_hh(drive, ptr, o_dst, o_delay, o_eff, max_delay, is_out, n_out, tick
         h = np.full(N, h0)
         n = np.full(N, n0)
         p = np.full(N, p0)
-        i = np.zeros(N)
-        ring = np.zeros((R, N))
+        i = np.zeros(N)  # current-based synapses (and the answer neurons)
+        ga = np.zeros(N)  # AMPA, NMDA, GABA-A conductances, mS/cm^2
+        gn = np.zeros(N)
+        gg = np.zeros(N)
+        res = np.ones(N)  # Tsodyks-Markram: each sender's available resources x and use u
+        use = np.empty(N)
+        for k in range(N):
+            use[k] = U_I if inhibitory[k] else U_E
+        ring = np.zeros((R, N))  # signed input (current-based)
+        ring_e = np.zeros((R, N))  # excitatory conductance arriving
+        ring_i = np.zeros((R, N))  # inhibitory conductance arriving
+        release = np.zeros(N)  # this tick's release from each sender (stp), relative to a fresh synapse
         for t in range(ticks):
             slot = t % R
             for k in range(N):
                 i[k] = syn_decay * i[k] + ring[slot, k]
+                if conductance:
+                    ga[k] = d_ampa * ga[k] + SYN_G * ring_e[slot, k]
+                    gn[k] = d_nmda * gn[k] + SYN_G * NMDA_RATIO * ring_e[slot, k]
+                    gg[k] = d_gaba * gg[k] + SYN_G * ring_i[slot, k]
                 j = is_out[k]
                 if j >= 0:  # answer neuron: passive integrator (as the integrate-and-fire one with no threshold)
-                    v[k] = v_rest + mem_decay * (v[k] - v_rest) + i[k] + drive[b, k]
+                    v[k] = v_rest + mem_decay * (v[k] - v_rest) + i[k] + drive[b, k]  # signed input (always current)
                     out[b, j] += voltage_scale * (v[k] - v_rest) / gap / ticks
                     xs[b, t, k] = (v[k] - level_ref) / gap
                     if b == 0:
                         shown[t, k] = v[k]
                     continue
-                current = input_gain * (i[k] + drive[b, k])  # uA/cm^2, held over the tick
+                current = input_gain * ((0.0 if conductance else i[k]) + drive[b, k])  # uA/cm^2, held over the tick
                 fired = False
                 vk, mk, hk, nk, pk = v[k], m[k], h[k], n[k], p[k]
-                v_sum = 0.0  # the tick's average voltage below the spike (capped at SUBTHRESHOLD_CAP)
+                v_sum = 0.0
                 for _ in range(steps):
                     am, bm, ah, bh, an, bn, p_inf, tau_p = _rates(vk)
                     mk = _gate(mk, am, bm, DT)
                     hk = _gate(hk, ah, bh, DT)
                     nk = _gate(nk, an, bn, DT)
                     pk = p_inf + (pk - p_inf) * np.exp(-DT / tau_p)
-                    i_ion = (G_NA * mk * mk * mk * hk * (vk - E_NA) + G_KD * nk * nk * nk * nk * (vk - E_K)
-                             + G_M * pk * (vk - E_K) + G_L * (vk - E_L))
+                    i_ion = (g_na[k] * mk * mk * mk * hk * (vk - E_NA) + g_kd[k] * nk * nk * nk * nk * (vk - E_K)
+                             + g_m[k] * pk * (vk - E_K) + g_l[k] * (vk - E_L))
+                    if conductance:
+                        i_ion += ga[k] * (vk - E_AMPA) + gn[k] * _mg_block(vk) * (vk - E_NMDA) + gg[k] * (vk - E_GABA)
                     v_new = vk + DT * (current - i_ion) / C_M
+                    if noise_step > 0:
+                        v_new += noise_step * np.random.standard_normal()
                     if vk < SPIKE_AT <= v_new:
                         fired = True
                     vk = v_new
@@ -132,18 +190,44 @@ def forward_hh(drive, ptr, o_dst, o_delay, o_eff, max_delay, is_out, n_out, tick
                 s = 1.0 if fired else 0.0
                 spikes[b, t, k] = s
                 count[b, k] += s
-                # the local gate reads how depolarised the neuron was over the whole ms (as NMDA receptors sense
-                # sustained depolarisation), not V at one instant, which can land anywhere on a spike
                 xs[b, t, k] = (v_sum / steps - level_ref) / gap
                 if b == 0:
                     c = (vk - v_rest) / (level_ref - v_rest)
                     charge[t, k] = 0.0 if c < 0 else (1.0 if c > 1 else c)
                     shown[t, k] = vk
+                # short-term plasticity: resources recover each ms; a spike uses some (and, facilitating, raises use)
+                release[k] = 1.0
+                if stp:
+                    if inhibitory[k]:
+                        res[k] += (1.0 - res[k]) * rec_i
+                        use[k] += (U_I - use[k]) * fac_i
+                        if fired:
+                            use[k] += U_I * (1.0 - use[k])
+                            r = use[k] * res[k]
+                            res[k] -= r
+                            release[k] = r / U_I
+                    else:
+                        res[k] += (1.0 - res[k]) * rec_e
+                        if fired:
+                            r = U_E * res[k]
+                            res[k] -= r
+                            release[k] = r / U_E
             for k in range(N):
                 if spikes[b, t, k] > 0:
                     for e in range(ptr[k], ptr[k + 1]):
-                        ring[(t + o_delay[e]) % R, o_dst[e]] += o_eff[e]
+                        if release_p < 1.0 and np.random.random() >= release_p:  # this vesicle release failed
+                            continue
+                        w = o_eff[e] * release[k]
+                        if conductance and is_out[o_dst[e]] < 0:
+                            if w >= 0:
+                                ring_e[(t + o_delay[e]) % R, o_dst[e]] += w
+                            else:
+                                ring_i[(t + o_delay[e]) % R, o_dst[e]] -= w
+                        else:
+                            ring[(t + o_delay[e]) % R, o_dst[e]] += w
             ring[slot, :] = 0
+            ring_e[slot, :] = 0
+            ring_i[slot, :] = 0
     return spikes, xs, out, count, charge, shown
 
 
