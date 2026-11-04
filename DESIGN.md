@@ -718,3 +718,11 @@ A third fewer ticks buys only 1.14x (expected ~1.3x from the profile): the per-s
   few fields. Best so far: 81 frozen fields with learned widths, 82.20 (1.0 below dev-9).
 - Next idea: make position decide wiring deeper in (each second-layer neuron hears only first-layer neurons near it,
   like V1 -> V2), so where neurons sit shapes the network's structure, not just what pixels it sees.
+
+## 2026-11-03: local wiring between layers 1 and 2 (--local-wiring 8), 81 fields + learned widths, 5 sets x 5 seeds
+- Moving 81.36 vs frozen 81.62 (-0.26); without local wiring 82.02 / 82.20. Local wiring costs ~0.6 and movement still
+  doesn't pay (level on MNIST, Fashion, KMNIST, Organ A; CIFAR -0.9).
+- Pattern across every test today: position helps only when something scarce depends on it AND nothing else can
+  adapt instead. Trainable weights (and learned widths) compensate for wherever a neuron sits, so the error barely
+  needs to move it. Next idea: make position the only way to adapt (e.g. layer 1 -> 2 weights not learned, wiring
+  set purely by distance), so learning has to move neurons.

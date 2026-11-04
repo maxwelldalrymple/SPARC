@@ -118,7 +118,7 @@ class RealisticModel:
     def __init__(self, net: Network, input_size: int = MNIST_PIXELS, window: int = WINDOW,
                  falloff_scale: float | None = FALLOFF_SCALE, seed: int = 0, dale: bool = True,
                  gain: float = 1.0, readout: str = "spikes", conduction_speed: float = CONDUCTION_SPEED,
-                 receptive: float = 0.0, learn_width: bool = False):
+                 receptive: float = 0.0, learn_width: bool = False, local_wiring: float = 0.0):
         self.net = net
         # experiments: gain scales every signal (synaptic and drive: higher firing rates); readout "voltage" reads the
         # answer from how charged each answer neuron gets on average instead of its spike count; conduction_speed sets
@@ -145,6 +145,9 @@ class RealisticModel:
         # the periphery), from `receptive` pixels to between 1 pixel and the whole image
         self.learn_width = learn_width and receptive > 0
         self.log_width = torch.zeros(len(self.first))
+        # local wiring (2026-11-03): a second-layer neuron hears first-layer neurons near it (Gaussian in y and z,
+        # `local_wiring` pixels wide, like V1 -> V2), so where neurons sit decides who talks to whom
+        self.local_wiring = local_wiring
         if receptive > 0:
             side = int(round(math.sqrt(input_size)))
             (_, by, bz), (_, py, pz) = net.space.bounds, net.space.padding
@@ -182,7 +185,17 @@ class RealisticModel:
         if not getattr(self, "learn_positions", False):  # learned movement: the error reaches the positions
             length = length.detach()
         w = net.weights.abs() * self.sign[net.edge_src] if self.dale else net.weights
-        return w * falloff(length, self.falloff_scale)
+        w = w * falloff(length, self.falloff_scale)
+        if self.local_wiring > 0:
+            self.local_edges = (net.node_layer[net.edge_src] == 0) & (net.node_layer[net.edge_dst] == 1)  # rewiring
+            yz = net.positions[:, 1:]
+            if not getattr(self, "learn_positions", False):
+                yz = yz.detach()
+            d2 = ((yz[net.edge_dst] - yz[net.edge_src]) ** 2).sum(dim=1)
+            pixel = self.field_width / self.receptive if self.receptive > 0 else 1.0
+            reach = torch.exp(-d2 / (2 * (self.local_wiring * pixel) ** 2))
+            w = w * torch.where(self.local_edges, reach, torch.ones_like(reach))
+        return w
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """x: (batch, input_size) pixels 0..1. Returns spike counts per output (batch, outputs)."""
