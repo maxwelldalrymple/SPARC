@@ -867,3 +867,24 @@ A third fewer ticks buys only 1.14x (expected ~1.3x from the profile): the per-s
 | all of batch 1 | 58.45 | -29.35 |
 Release failures at 50% halve and randomise every input each tick; with few ticks per image the readout can't
 average that out. Next: batch 2-3 features, then a sweep of release probability (0.9, 0.75) before any combination.
+
+### 2026-11-04: feature tests, batches 2-3 (same setup; baseline 87.8)
+| Feature | Held-out | vs baseline |
+|---|---|---|
+| conductance synapses (batch 1) | 87.45 | -0.35 |
+| turnover 0.05 | 87.25 | -0.55 |
+| blood vessels | 86.65 | -1.15 |
+| gap junctions (+ interneurons) | 86.45 | -1.35 (interneurons alone -3.0, so gap junctions help them) |
+| diffusion 0.5 | 86.4 | -1.4 |
+| astrocytes | 85.55 | -2.25 |
+| sleep 0.1 | 85.05 | -2.75 |
+| myelination (+ speed 300) | 84.2 | -3.6 (speed 300 alone -1.9) |
+| dendrites | 83.8 | -4.0 |
+| recurrent 0.1 | 83.6 | -4.2 |
+| centre-surround | 82.0 | -5.8 |
+| energy budget | 81.95 | -5.85 |
+| max 12 synapses | 77.7 | -10.1 |
+| everything | 48.05 | -39.75 |
+Honest reading: no feature raises accuracy on its own at 9 epochs (one seed, noise about ±0.5). The losses add up,
+release failures and the synapse cap being the largest. Next: milder release failures (0.9, 0.75) and the
+near-neutral group together (conductance, turnover, blood, gap junctions + interneurons, diffusion), moving vs frozen.
