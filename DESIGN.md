@@ -899,3 +899,14 @@ near-neutral group together (conductance, turnover, blood, gap junctions + inter
 Even 10% release failures cost 6 points, so with this few ticks per image the readout needs every spike. The
 near-neutral features together cost 5.5 points and remove movement's advantage (frozen wins by 1.0). Decision:
 the extra physics stays as switches, off by default. The ion-channel dev-13 (push 4) remains the candidate.
+
+### 2026-11-04: release sites (--release-sites n: n contacts per connection, binomial release, mean kept; Katz 1954)
+| Run | Held-out | vs baseline 87.8 |
+|---|---|---|
+| p 0.5, 1 contact, mean kept | 63.05 | -24.75 (old all-or-none, mean halved: 64.95) |
+| p 0.5, 5 contacts | 77.4 | -10.4 |
+| p 0.5, 10 contacts | 81.65 | -6.15 |
+| p 0.9, 5 contacts | 85.95 | -1.85 (one contact: 81.55) |
+The loss is the randomness, not the weaker mean: keeping the mean changed nothing, and more contacts cut the loss
+steadily. With 5 contacts at a realistic 90% release, failures cost under 2 points. The rest is likely the few ticks
+each image is shown for; a brain views for longer and averages more spikes.

@@ -366,7 +366,8 @@ class RealisticModel:
             VOLTAGE_SCALE, MEM_DECAY, SYN_DECAY, V_REST, GAP, THRESHOLD, ionchannels.INPUT_GAIN,
             (self.sign < 0).numpy(), self.channel_options.get("interneurons", False),
             self.channel_options.get("conductance", False), self.channel_options.get("stp", False),
-            float(self.channel_options.get("release_p", 1.0)), float(self.channel_options.get("noise", 0.0)),
+            float(self.channel_options.get("release_p", 1.0)), int(self.channel_options.get("release_sites", 0)),
+            float(self.channel_options.get("noise", 0.0)),
             self.channel_options.get("dendrites", False), *self._gap_junctions())
         self._count, self._xs, self._spikes_btn, self._last_spikes = count, xs, spikes, None
         self.rates = torch.from_numpy(count / self.ticks).float()

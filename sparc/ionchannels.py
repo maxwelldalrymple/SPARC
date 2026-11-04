@@ -105,13 +105,14 @@ def _mg_block(v):
 @numba.njit(parallel=True, fastmath=False, cache=True)
 def forward_hh(drive, ptr, o_dst, o_delay, o_eff, max_delay, is_out, n_out, ticks, voltage_scale, mem_decay,
                syn_decay, v_rest, gap, level_ref, input_gain, inhibitory, fast_spiking, conductance, stp, release_p,
-               noise_sd, dendrites, gj_ptr, gj_nbr, g_gap):
+               release_sites, noise_sd, dendrites, gj_ptr, gj_nbr, g_gap):
     """One look at the images with ion-channel neurons; returns what the integrate-and-fire engine returns
     (spikes, xs, out, count, charge, shown). Answer neurons (is_out >= 0) integrate passively, never fire.
     inhibitory (N bools): the neuron's synapses are GABA-A (with conductance) and facilitate (with stp);
     fast_spiking: inhibitory neurons are fast-spiking interneurons (FS channels, no M current); conductance: AMPA,
     NMDA (Mg-blocked) and GABA-A conductances instead of injected current; stp: Tsodyks-Markram short-term depression
-    (excitatory) / facilitation (inhibitory); release_p: each delivery succeeds with this probability; noise_sd:
+    (excitatory) / facilitation (inhibitory); release_p: each delivery succeeds with this probability; release_sites: with n > 0 a connection is n
+    contacts that each release with release_p (binomial, quantal size w / (n p), so the mean is w: Katz 1954); noise_sd:
     membrane noise, mV per sqrt(ms) (Langevin); dendrites: two compartments (Pinsky & Rinzel 1994): input and synapses
     land on a passive dendrite coupled to the soma (G_C, soma share P_SOMA), the channels sit on the soma; gj_ptr /
     gj_nbr (CSR) and g_gap: gap junctions, I = g_gap (V_other - V), from the other cell's voltage at the last tick's
@@ -238,9 +239,15 @@ def forward_hh(drive, ptr, o_dst, o_delay, o_eff, max_delay, is_out, n_out, tick
             for k in range(N):
                 if spikes[b, t, k] > 0:
                     for e in range(ptr[k], ptr[k + 1]):
-                        if release_p < 1.0 and np.random.random() >= release_p:  # this vesicle release failed
-                            continue
-                        w = o_eff[e] * release[k]
+                        quanta = 1.0
+                        if release_p < 1.0:
+                            if release_sites > 0:  # several contacts per connection: failures average out
+                                quanta = np.random.binomial(release_sites, release_p) / (release_sites * release_p)
+                                if quanta == 0.0:
+                                    continue
+                            elif np.random.random() >= release_p:  # this vesicle release failed
+                                continue
+                        w = o_eff[e] * release[k] * quanta
                         if conductance and is_out[o_dst[e]] < 0:
                             if w >= 0:
                                 ring_e[(t + o_delay[e]) % R, o_dst[e]] += w
