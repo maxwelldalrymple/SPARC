@@ -910,3 +910,16 @@ the extra physics stays as switches, off by default. The ion-channel dev-13 (pus
 The loss is the randomness, not the weaker mean: keeping the mean changed nothing, and more contacts cut the loss
 steadily. With 5 contacts at a realistic 90% release, failures cost under 2 points. The rest is likely the few ticks
 each image is shown for; a brain views for longer and averages more spikes.
+
+### 2026-11-04: longer viewing (--ticks; was 30 ms per image)
+| Run | Held-out |
+|---|---|
+| 30 ms, no failures (baseline) | 87.8 |
+| 30 ms, release 0.9 x 5 contacts | 85.95 |
+| 60 ms, no failures | 87.35 |
+| 60 ms, release 0.9 x 5 contacts | 87.8 |
+| 100 ms, release 0.9 x 5 contacts | 86.7 |
+At 60 ms realistic release failures cost nothing (87.8 = baseline; differences here are within one seed's noise).
+Longer viewing doesn't help a network without failures, and 100 ms is no better than 60. So the brain's answer to
+unreliable synapses works here too: several contacts per connection plus enough time to average. Cost: 60 ms runs
+take about twice as long.
