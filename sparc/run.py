@@ -115,6 +115,9 @@ def main() -> None:
                         help="each neuron sets its own push size: it grows while the neuron's successive pushes agree "
                              "(a steady gradient, like a growth cone on a clear trail) and shrinks when they reverse, "
                              "carried across cycles (delta-bar-delta, Jacobs 1988); replaces --cycle-shrink")
+    parser.add_argument("--cycle-adapt-relative", action="store_true",
+                        help="with --cycle-adapt: the push sizes are shares (their mean kept at 1), so neurons decide "
+                             "who moves more, not how much moving there is in all")
     parser.add_argument("--cycle-freeze-weights", action="store_true",
                         help="with --cycles: the weights don't learn during move phases, so moving and learning take "
                              "turns (each has a still target while it adjusts)")
@@ -508,6 +511,8 @@ def main() -> None:
                     adapt_gain = np.clip(np.where(agree > 0, adapt_gain * ADAPT_UP,
                                                   np.where(agree < 0, adapt_gain * ADAPT_DOWN, adapt_gain)),
                                          ADAPT_MIN, ADAPT_MAX)
+                    if args.cycle_adapt_relative:
+                        adapt_gain = adapt_gain / adapt_gain.mean()
                     adapt_last = g
                     motion.external = motion.external * adapt_gain[:, None]
                 else:

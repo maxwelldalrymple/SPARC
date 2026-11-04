@@ -946,3 +946,7 @@ lower on all three seeds, so probably a small real cost, not noise. Not adopted 
 Cycles with the weights always learning are best (+0.75 over now). Taking strict turns hurts: each move phase shifts
 the fields under weights that can't follow, so moving loses ground the frozen version keeps. In the brain spines
 keep adapting while things move; the same holds here. One seed: needs the five-set check before it counts.
+Adaptive push (--cycle-adapt, delta-bar-delta per neuron): cycles-adapt 83.75 (-2.4 vs cycles, below frozen 84.45),
+turns-adapt 76.65. Pushes mostly keep their direction, so most gains climb toward the 4x cap: in effect a much
+larger push, and push 4 was already the tuned best. Next: --cycle-adapt-relative keeps the mean gain at 1, so the
+neurons decide who moves more, not how much moving there is in all.
