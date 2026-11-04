@@ -119,7 +119,7 @@ class RealisticModel:
                  falloff_scale: float | None = FALLOFF_SCALE, seed: int = 0, dale: bool = True,
                  gain: float = 1.0, readout: str = "spikes", conduction_speed: float = CONDUCTION_SPEED,
                  receptive: float = 0.0, learn_width: bool = False, local_wiring: float = 0.0,
-                 fixed_wiring: bool = False):
+                 fixed_wiring: bool = False, wiring_rate: float = 1.0):
         self.net = net
         # experiments: gain scales every signal (synaptic and drive: higher firing rates); readout "voltage" reads the
         # answer from how charged each answer neuron gets on average instead of its spike count; conduction_speed sets
@@ -152,6 +152,10 @@ class RealisticModel:
         # fixed wiring (2026-11-03): layer 1 -> 2 connections aren't learned - every one has the same strength (the
         # starting average) times the distance reach above, so the only way that wiring can change is by moving
         self.fixed_wiring = fixed_wiring and local_wiring > 0
+        # slow wiring (2026-11-03, the hybrid): layer 1 -> 2 weights learn at this share of the normal rate, so moving
+        # leads the rewiring and the weights fine-tune (as gross wiring follows where cells grow, synapses adjust on top)
+        self.wiring_rate = wiring_rate if local_wiring > 0 and not self.fixed_wiring else 1.0
+        self._before = None
         start = (net.node_layer[net.edge_src] == 0) & (net.node_layer[net.edge_dst] == 1)
         self.fixed_strength = float(net.weights[start].abs().mean()) if start.any() else 0.0
         if receptive > 0:
@@ -192,6 +196,8 @@ class RealisticModel:
             length = length.detach()
         w = net.weights.abs() * self.sign[net.edge_src] if self.dale else net.weights
         w = w * falloff(length, self.falloff_scale)
+        if self.wiring_rate != 1.0:  # each step's change to these weights is scaled back after the update
+            self._before = net.weights.detach().clone()
         if self.local_wiring > 0:
             self.local_edges = (net.node_layer[net.edge_src] == 0) & (net.node_layer[net.edge_dst] == 1)  # rewiring
             yz = net.positions[:, 1:]
@@ -296,6 +302,12 @@ class RealisticModel:
 
     def after_step(self):
         self.threshold = self.threshold.detach().clamp(*THRESHOLD_RANGE)
+        net = self.net
+        if self._before is not None and len(self._before) == len(net.weights):
+            local = (net.node_layer[net.edge_src] == 0) & (net.node_layer[net.edge_dst] == 1)
+            w = net.weights.detach()
+            net.weights = torch.where(local, self._before + self.wiring_rate * (w - self._before), w)
+        self._before = None
         if self.learn_width:  # between 1 pixel and the whole image
             side = math.sqrt(len(self.pixel_yz))
             self.log_width = self.log_width.detach().clamp(math.log(1 / self.receptive), math.log(side / self.receptive))

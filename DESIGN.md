@@ -734,3 +734,11 @@ A third fewer ticks buys only 1.14x (expected ~1.3x from the profile): the per-s
   movement win so far: when position is the only way the wiring can change, learning really does move neurons into
   a better structure (seed 1: both layers moved ~8-9 px).
 - Cost: 2.1 below the same model with learned layer 1 -> 2 weights (81.36), 2.9 below the best so far (82.20).
+
+## 2026-11-03: hybrid (--wiring-rate 0.1): layer 1 -> 2 weights learn at a tenth of the rate
+- Moving 80.46 vs frozen 80.38 (+0.08): level on every set. Even slow weight learning lets the frozen network catch up.
+- The whole arc (81 fields + learned widths + local wiring), average moving / frozen:
+  layer 1 -> 2 weights fixed 79.30 / 78.16 (+1.14); learning at 0.1x 80.46 / 80.38; learning normally 81.36 / 81.62.
+  Movement pays only when the weights it sits behind can't adapt; every bit of weight learning given back buys
+  accuracy and takes movement's job. A choice for the owner: position as SPARC's way of learning (fixed wiring,
+  ~79.3, movement clearly matters) or as a layout that weights adapt to (~82, movement doesn't matter).
