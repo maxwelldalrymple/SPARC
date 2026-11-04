@@ -667,3 +667,14 @@ A third fewer ticks buys only 1.14x (expected ~1.3x from the profile): the per-s
   centre-heavy, empty corners thinned), like a fovea. Organ A (information spread out) gains nothing.
 - Reference: the same 36 neurons each seeing every pixel (dev-9, 6x6) 79.54: fields still cost ~4 points vs a
   whole-image view. Next: close that gap while keeping the movement gain (wider fields, or more of them).
+
+## 2026-11-03: wider fovea fields, and a bouncing image edge (owner's idea), 5 sets x 5 seeds, 36 fields
+- Field width, moving vs frozen (average): 3 px 75.64 vs 74.80 (+0.84), 5 px 78.14 vs 77.52 (+0.62),
+  8 px 79.10 vs 79.14 (0). Whole-image reference 79.54. Wider fields close the gap to the whole-image view, but the
+  movement gain fades: there is less reason to move when the image is already covered. 5 px is the sweet spot so
+  far (moving wins KMNIST +1.3, Organ A +1.7, MNIST +0.5; Fashion, CIFAR level).
+- The box walls already bounced (restitution 0.8); the retina edge was a dead stop. --retina-bounce makes it bounce
+  like the walls. 3 px fields, bounce vs stop: MNIST 95.1 vs 94.8, Fashion 85.4 vs 85.3, KMNIST 87.3 vs 87.2,
+  Organ A 78.4 vs 78.0 (better on 4/5 seeds), CIFAR 33.5 vs 32.9 (noisy). Avg 75.94 vs 75.64 (+0.3): small, never
+  worse, mostly inside the noise. vs frozen: +1.14.
+- Candidate dev-11: 5 px fields + bounce (not yet tested together).

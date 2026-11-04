@@ -95,6 +95,9 @@ def main() -> None:
     parser.add_argument("--retina", action="store_true",
                         help="receptive fields stay on the image: first-layer neurons can't move past its edge (as "
                              "real receptive fields can't leave the eye)")
+    parser.add_argument("--retina-bounce", action="store_true",
+                        help="with --retina: a neuron reaching the image's edge bounces off it like the box walls "
+                             "(speed reversed, times their restitution) instead of stopping dead")
     parser.add_argument("--tiling", type=float, default=0.0,
                         help="first layer keeps its spacing as it moves, like retinal mosaics (0 = off): a neuron crowded "
                              "by its neighbours is pushed back apart, this many times as hard as the error pushes it")
@@ -349,13 +352,17 @@ def main() -> None:
 
     def keep_on_retina():
         """First-layer neurons stop at the image's edge (y and z): a neuron that would leave it is held there, its
-        outward speed dropped."""
+        outward speed dropped (--retina-bounce: it bounces back off the edge instead, like the box walls)."""
         yz = motion.pos[retina_first, 1:]
         held = np.clip(yz, retina_lo, retina_hi)
         stopped = held != yz
         if stopped.any():
             vel = motion.vel[retina_first, 1:]
-            vel[stopped] = 0.0
+            if args.retina_bounce:  # mirrored back inside, moving away from the edge
+                held = np.where(stopped, 2 * held - yz, held).clip(retina_lo, retina_hi)
+                vel[stopped] *= -motion.restitution
+            else:
+                vel[stopped] = 0.0
             motion.vel[retina_first, 1:] = vel
             motion.pos[retina_first, 1:] = held
             net.positions = torch.from_numpy(motion.pos.astype(np.float32))

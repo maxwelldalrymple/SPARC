@@ -145,6 +145,9 @@ DESCRIPTIONS = {
     "s11-tiling": "SPARC-dev-11, push 64, fields held on the image and keeping their spacing (tiling 0.1)",
     "fov-move": "Fovea test: 36 first-layer receptive fields (6x6) that move (push 64, held on the image)",
     "fov-static": "Fovea test: the same 36 fields frozen in an even grid, no rewiring",
+    **{f"fov-{m}-w{w}": f"Fovea test, fields {w} pixels wide: 36 fields, {'moving' if m == 'move' else 'frozen'}"
+       for m in ("move", "static") for w in (5, 8)},
+    "fov-move-bounce": "Fovea test, 36 moving fields that bounce off the image's edge instead of stopping there",
     "fov-dense": "Fovea reference: SPARC-dev-9 with a 6x6 first layer that sees every pixel",
     "s9-static": "SPARC-dev-9 neurons and wiring, frozen in place, no rewiring (what movement and rewiring add)",
     "s11-static": "SPARC-dev-11 frozen in place, no rewiring: receptive fields stay where they start",
@@ -185,7 +188,7 @@ BASELINES = ("logistic", "mlp-layout", "mlp-128", "cnn", "mlp-w3", "mlp-w2", "cn
 SPARC_MODELS = ("snn-standard", "sparc", "sparc-no-move", "sparc-no-rewire", "sparc-static",
                 "sparc-guided", "sparc-learned", "sparc-settle", "sparc-2",
                 "sparc-3", "sparc-3-long", "s2-gain", "s2-voltage", "s2-fast", "s2-window", "s2-nodale", "s2-dense", "s2-reach",
-                "sparc-3-w3", "sparc-3-w2", "snn-w3", "snn-w2", "sparc-4", "sparc-5", "sparc-6", "sparc-7", "sparc-8", "sparc-9", "s9-w20", "s9-w25", "s8-static", "sparc-11", "s11-push64", "s11-retina", "s11-tiling", "fov-move", "fov-static", "fov-dense", "s9-static", "s11-static", *WIRING, *LEARNING, *BOTTLENECKS, *SPEED, *EDGES, *SPEED7)
+                "sparc-3-w3", "sparc-3-w2", "snn-w3", "snn-w2", "sparc-4", "sparc-5", "sparc-6", "sparc-7", "sparc-8", "sparc-9", "s9-w20", "s9-w25", "s8-static", "sparc-11", "s11-push64", "s11-retina", "s11-tiling", "fov-move", "fov-static", "fov-dense", "fov-move-w5", "fov-static-w5", "fov-move-w8", "fov-static-w8", "fov-move-bounce", "s9-static", "s11-static", *WIRING, *LEARNING, *BOTTLENECKS, *SPEED, *EDGES, *SPEED7)
 # how each spiking model is run (sparc.run --dataset plus these)
 # the standard spiking net: textbook neurons, every connection, no space or physics
 SNN = ["--neuron", "spiking", "--density", "1", "--falloff", "0", "--motion", "random", "--speed", "0",
@@ -267,6 +270,9 @@ SPARC_FLAGS = {
 # fovea test (2026-11-03): fewer fields than the image needs (36, a 6 x 6 first layer), so where they sit must matter
 SPARC_FLAGS.update({k: [*SPARC_FLAGS[v], "--layers", "6x6,6x6"] for k, v in
                     {"fov-move": "s11-retina", "fov-static": "s11-static", "fov-dense": "sparc-9"}.items()})
+SPARC_FLAGS.update({f"fov-{m}-w{w}": [*SPARC_FLAGS[f"fov-{m}"], "--receptive", str(w)]
+                    for m in ("move", "static") for w in (5, 8)})  # wider fields: each sees more of the image
+SPARC_FLAGS["fov-move-bounce"] = [*SPARC_FLAGS["fov-move"], "--retina-bounce"]  # owner: walls the nodes bounce off
 
 class RowGRU(nn.Module):
     """A GRU that reads the 28 x 28 image one row (28 pixels) per step and answers from its last state."""
