@@ -726,3 +726,11 @@ A third fewer ticks buys only 1.14x (expected ~1.3x from the profile): the per-s
   adapt instead. Trainable weights (and learned widths) compensate for wherever a neuron sits, so the error barely
   needs to move it. Next idea: make position the only way to adapt (e.g. layer 1 -> 2 weights not learned, wiring
   set purely by distance), so learning has to move neurons.
+
+## 2026-11-03: fixed wiring (--fixed-wiring): layer 1 -> 2 weights not learned, strength set by distance only
+- 81 fields + learned widths + local wiring 8 px, layer 1 -> 2 all one strength x distance reach; moving vs frozen:
+  MNIST 95.6 vs 95.1, Fashion 86.8 vs 86.5, KMNIST 91.7 vs 91.2, Organ A 84.7 vs 83.5, CIFAR 37.7 vs 34.5 (5/5 seeds).
+  Average 79.30 vs 78.16 (+1.14); moving better on 21 of 25 seed pairs, worse on 1. The biggest, most consistent
+  movement win so far: when position is the only way the wiring can change, learning really does move neurons into
+  a better structure (seed 1: both layers moved ~8-9 px).
+- Cost: 2.1 below the same model with learned layer 1 -> 2 weights (81.36), 2.9 below the best so far (82.20).

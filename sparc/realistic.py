@@ -118,7 +118,8 @@ class RealisticModel:
     def __init__(self, net: Network, input_size: int = MNIST_PIXELS, window: int = WINDOW,
                  falloff_scale: float | None = FALLOFF_SCALE, seed: int = 0, dale: bool = True,
                  gain: float = 1.0, readout: str = "spikes", conduction_speed: float = CONDUCTION_SPEED,
-                 receptive: float = 0.0, learn_width: bool = False, local_wiring: float = 0.0):
+                 receptive: float = 0.0, learn_width: bool = False, local_wiring: float = 0.0,
+                 fixed_wiring: bool = False):
         self.net = net
         # experiments: gain scales every signal (synaptic and drive: higher firing rates); readout "voltage" reads the
         # answer from how charged each answer neuron gets on average instead of its spike count; conduction_speed sets
@@ -148,6 +149,11 @@ class RealisticModel:
         # local wiring (2026-11-03): a second-layer neuron hears first-layer neurons near it (Gaussian in y and z,
         # `local_wiring` pixels wide, like V1 -> V2), so where neurons sit decides who talks to whom
         self.local_wiring = local_wiring
+        # fixed wiring (2026-11-03): layer 1 -> 2 connections aren't learned - every one has the same strength (the
+        # starting average) times the distance reach above, so the only way that wiring can change is by moving
+        self.fixed_wiring = fixed_wiring and local_wiring > 0
+        start = (net.node_layer[net.edge_src] == 0) & (net.node_layer[net.edge_dst] == 1)
+        self.fixed_strength = float(net.weights[start].abs().mean()) if start.any() else 0.0
         if receptive > 0:
             side = int(round(math.sqrt(input_size)))
             (_, by, bz), (_, py, pz) = net.space.bounds, net.space.padding
@@ -194,7 +200,11 @@ class RealisticModel:
             d2 = ((yz[net.edge_dst] - yz[net.edge_src]) ** 2).sum(dim=1)
             pixel = self.field_width / self.receptive if self.receptive > 0 else 1.0
             reach = torch.exp(-d2 / (2 * (self.local_wiring * pixel) ** 2))
-            w = w * torch.where(self.local_edges, reach, torch.ones_like(reach))
+            if self.fixed_wiring:
+                fixed = self.fixed_strength * (self.sign[net.edge_src] if self.dale else 1.0)
+                w = torch.where(self.local_edges, fixed * reach, w)
+            else:
+                w = w * torch.where(self.local_edges, reach, torch.ones_like(reach))
         return w
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
