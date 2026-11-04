@@ -119,7 +119,7 @@ class RealisticModel:
                  falloff_scale: float | None = FALLOFF_SCALE, seed: int = 0, dale: bool = True,
                  gain: float = 1.0, readout: str = "spikes", conduction_speed: float = CONDUCTION_SPEED,
                  receptive: float = 0.0, learn_width: bool = False, local_wiring: float = 0.0,
-                 fixed_wiring: bool = False, wiring_rate: float = 1.0):
+                 fixed_wiring: bool = False, wiring_rate: float = 1.0, fixed_input: bool = False):
         self.net = net
         # experiments: gain scales every signal (synaptic and drive: higher firing rates); readout "voltage" reads the
         # answer from how charged each answer neuron gets on average instead of its spike count; conduction_speed sets
@@ -156,6 +156,9 @@ class RealisticModel:
         # leads the rewiring and the weights fine-tune (as gross wiring follows where cells grow, synapses adjust on top)
         self.wiring_rate = wiring_rate if local_wiring > 0 and not self.fixed_wiring else 1.0
         self._before = None
+        # fixed input (SPARC-dev-12, owner: "I want the movement to dictate the learning"): the pixel -> first-layer
+        # weights keep their random starting values; what a neuron sees changes only by moving or resizing its field
+        self.fixed_input = fixed_input and receptive > 0
         start = (net.node_layer[net.edge_src] == 0) & (net.node_layer[net.edge_dst] == 1)
         self.fixed_strength = float(net.weights[start].abs().mean()) if start.any() else 0.0
         if receptive > 0:
@@ -297,7 +300,8 @@ class RealisticModel:
         return out
 
     def parameters(self):
-        params = [self.net.weights, self.net.biases, self.w_in, self.threshold]
+        params = [self.net.weights, self.net.biases, self.threshold] if self.fixed_input else \
+            [self.net.weights, self.net.biases, self.w_in, self.threshold]
         return [*params, self.log_width] if self.learn_width else params
 
     def after_step(self):
