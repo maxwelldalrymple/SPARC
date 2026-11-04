@@ -53,6 +53,7 @@ SYN_GAIN = 15.0  # mV of synaptic current per unit of effective weight per spike
 DRIVE_GAIN = 150.0  # steady mV above rest per unit of constant drive (bias, image), before leak
 INHIBITORY_FRACTION = 0.2
 TARGET_RATE = 0.02  # local learning's homeostasis: spikes per ms each neuron settles toward (20 Hz)
+SILENT = 1000.0  # local learning: the answer neurons' threshold (never reached: they integrate, never fire)
 HOMEOSTASIS = 20.0  # mV the threshold moves per step per spike/ms off target
 VOLTAGE_SCALE = 5.0  # voltage readout: average charge (0 = rest, 1 = threshold) x this = the answer's score
 
@@ -182,6 +183,8 @@ class RealisticModel:
             seen = self.fields().detach().sum(dim=0)  # pixels each neuron effectively sees: start weights to match
             self.w_in = (torch.rand(input_size, len(self.first), generator=gen) * 2 - 1) / seen.sqrt()
         self.threshold = torch.full((net.num_nodes,), THRESHOLD)
+        if self.local_learning:
+            self.threshold[self.outputs] = SILENT  # answer neurons integrate, never fire
         # Dale's law: +1 excitatory, -1 inhibitory, fixed for life (outputs excitatory)
         self.sign = torch.ones(net.num_nodes)
         if dale:
@@ -347,6 +350,8 @@ class RealisticModel:
             rate = torch.from_numpy(self._count.mean(axis=0)).float() / self.ticks
             self.threshold = self.threshold.detach() + HOMEOSTASIS * (rate - TARGET_RATE)
         self.threshold = self.threshold.detach().clamp(*THRESHOLD_RANGE)
+        if self.local_learning:  # the answer neurons only integrate (never fire), so more input always means a
+            self.threshold[self.outputs] = SILENT  # higher answer: what the local rule assumes
         net = self.net
         if self._before is not None and len(self._before) == len(net.weights):
             local = (net.node_layer[net.edge_src] == 0) & (net.node_layer[net.edge_dst] == 1)

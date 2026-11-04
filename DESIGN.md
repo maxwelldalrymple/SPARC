@@ -753,3 +753,13 @@ A third fewer ticks buys only 1.14x (expected ~1.3x from the profile): the per-s
 - Cost: ~24 points below weight-trained versions (~82). Movement now carries the learning; accuracy is the next job.
 - NEURON-CHECKLIST.md: 50 real-neuron properties vs SPARC (17 done, 12 partly, 21 missing). Owner: add local learning,
   chemical fields, noise; neuron birth/death noted (SPARC prunes connections, never neurons).
+
+## 2026-11-04: local learning + growth-factor field (--local-learning), first version
+- No backpropagation: answer neurons get a teaching signal (target - softmax); each neuron's need is passed back one
+  synapse at a time (retrograde growth factor); every connection learns sender rate x receiver need; positions and
+  field widths climb the growth-factor field (the same local products through distance); thresholds by homeostasis
+  (20 Hz), biases fixed; answer neurons integrate without firing (SILENT threshold), so the voltage readout grows
+  with input as the local rule assumes (that fix: MNIST 1 epoch 23% -> 40%).
+- MNIST seed 1, 9 epochs, dev-12 settings: local moving 36.5%, local frozen 35.8% (dev-12 with backprop: 76.2 / 61.7).
+  It learns, but plateaus by epoch 2 and movement adds little yet. Not adopted. Open: why the readout plateaus
+  (dev-12's backprop also tuned biases, thresholds and widths), then noise (owner: yes).
