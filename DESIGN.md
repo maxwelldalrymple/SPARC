@@ -923,3 +923,14 @@ At 60 ms realistic release failures cost nothing (87.8 = baseline; differences h
 Longer viewing doesn't help a network without failures, and 100 ms is no better than 60. So the brain's answer to
 unreliable synapses works here too: several contacts per connection plus enough time to average. Cost: 60 ms runs
 take about twice as long.
+
+### 2026-11-04: speed analysis and the gate lookup table
+Profile (one epoch, MNIST): the compiled ion-channel ticks take 97% of the time (100 s of 104 at 30 ms, 197 s of 200
+at 60 ms); learning, physics, rewiring and recording are about 2%. 5.8 of 8 cores busy. Each 1 ms tick is 40 steps of
+about 12 exponentials per neuron. Larger steps drift (0.05 ms: up to 6.9 ms spike shift over 1 s; 0.1 ms loses
+spikes). A lookup table of the gate rates (0.1 mV, linear interpolation, as NEURON's usetable) keeps single-neuron
+spike times within 0.03 ms and makes training 2.1x faster (9 epochs: 15 -> 7.3 min).
+Accuracy check, 30 ms, table vs exact: seed 1 87.15 vs 87.8, seed 2 85.15 vs 86.65, seed 3 83.2 vs 83.75; mean -0.9,
+lower on all three seeds, so probably a small real cost, not noise. Not adopted as the default yet. The cycle tests
+(batches 9-10) run on this table, consistently (their baseline and frozen controls too). Next: a 0.01 mV table
+(0.00 ms shift in the single-neuron test) against exact on the same three seeds.
