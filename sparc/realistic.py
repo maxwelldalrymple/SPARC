@@ -124,7 +124,7 @@ class RealisticModel:
                  gain: float = 1.0, readout: str = "spikes", conduction_speed: float = CONDUCTION_SPEED,
                  receptive: float = 0.0, learn_width: bool = False, local_wiring: float = 0.0,
                  fixed_wiring: bool = False, wiring_rate: float = 1.0, fixed_input: bool = False,
-                 local_learning: bool = False):
+                 local_learning: bool = False, ion_channels: bool = False):
         self.net = net
         # experiments: gain scales every signal (synaptic and drive: higher firing rates); readout "voltage" reads the
         # answer from how charged each answer neuron gets on average instead of its spike count; conduction_speed sets
@@ -172,6 +172,11 @@ class RealisticModel:
         # Biases keep firing near a target rate (homeostasis: intrinsic excitability); thresholds stay as they start.
         self.local_learning = local_learning
         self.node_need = None
+        # ion channels (2026-11-04): Hodgkin-Huxley-type neurons (sodium, potassium, slow potassium, leak: sparc.ionchannels)
+        # instead of integrate-and-fire; needs local learning (the channel engine has no backward pass)
+        self.ion_channels = ion_channels
+        if ion_channels and not local_learning:
+            raise ValueError("ion channels need local learning (no backpropagation through the channel engine)")
         start = (net.node_layer[net.edge_src] == 0) & (net.node_layer[net.edge_dst] == 1)
         self.fixed_strength = float(net.weights[start].abs().mean()) if start.any() else 0.0
         if receptive > 0:
@@ -244,6 +249,8 @@ class RealisticModel:
         delay = conduction_delays(net, self.conduction_speed)
         threshold = self.threshold.to(dtype)
         src, dst = net.edge_src, net.edge_dst
+        if self.ion_channels:
+            return self._channel_forward(drive, eff, delay, src, dst)
         if self.fast and not self.edgewise:
             return self._fast_forward(drive, eff, threshold, delay, src, dst)
         # Spikes reach each target (its connection's delay) ms later. Connections with the same delay are gathered
@@ -294,6 +301,27 @@ class RealisticModel:
         if self.readout == "voltage":
             return VOLTAGE_SCALE * torch.stack(out_charge).mean(dim=0)
         return spikes.sum(dim=0)[:, self.outputs]
+
+    def _channel_forward(self, drive, eff, delay, src, dst):
+        """One look with ion-channel neurons (sparc.ionchannels), no gradient: local learning reads the counts and
+        voltages it leaves."""
+        from . import ionchannels
+        from .fastspike import by_source
+        n = self.net.num_nodes
+        is_out = np.full(n, -1, dtype=np.int64)
+        is_out[self.outputs.numpy()] = np.arange(len(self.outputs))
+        d = np.ascontiguousarray(drive.detach().double().numpy())
+        delay = delay.numpy().astype(np.int64)
+        ptr, o_dst, o_delay, o_eff, _ = by_source(src.numpy().astype(np.int64), dst.numpy().astype(np.int64), delay,
+                                                  eff.detach().double().numpy(), n)
+        spikes, xs, out, count, charge, shown = ionchannels.forward_hh(
+            d, ptr, o_dst, o_delay, o_eff, int(delay.max()) if len(delay) else 0, is_out, len(self.outputs), self.ticks,
+            VOLTAGE_SCALE, MEM_DECAY, SYN_DECAY, V_REST, GAP, THRESHOLD, ionchannels.INPUT_GAIN)
+        self._count, self._xs, self._spikes_btn, self._last_spikes = count, xs, spikes, None
+        self.rates = torch.from_numpy(count / self.ticks).float()
+        self.last_charge = torch.from_numpy(charge).float()[:, None] if self.trace else None
+        self.last_voltage = torch.from_numpy(shown).float()[:, None] if self.trace else None
+        return torch.from_numpy(out).float()
 
     def _fast_forward(self, drive, eff, threshold, delay, src, dst):
         """The same look, compiled (fastspike.FastLook): one routine for every tick forward and one back."""

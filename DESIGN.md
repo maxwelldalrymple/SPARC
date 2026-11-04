@@ -803,3 +803,15 @@ A third fewer ticks buys only 1.14x (expected ~1.3x from the profile): the per-s
   vs dev-12 (backprop into the answers, 57.82): +8.9, with no backpropagation anywhere. Candidate for dev-13.
 - Owner, 2026-11-04 ("Yes, both"): this is SPARC-dev-13 (benchmark id sparc-13 = s12-local; tag sparc-dev-13).
   Next: Hodgkin-Huxley ion channels.
+
+## 2026-11-04: ion-channel neurons (--ion-channels, sparc/ionchannels.py)
+- Owner: "the sodium, potassium, all the ion channels that actually make a neuron fire", with rigorous equations.
+  The classic 1952 squid-axon Hodgkin-Huxley model can't fire slowly (type II: silent or >~50 Hz), unlike cortex, so
+  SPARC uses the Hodgkin-Huxley-type regular-spiking cortical neuron of Pospischil et al. 2008 (Traub & Miles 1991):
+  fast Na (m^3 h), delayed-rectifier K (n^4), slow M-type K (adaptation), leak; published constants. Gates by
+  Rush-Larsen, V by forward Euler, DT 0.025 ms (40 steps per ms). No threshold/reset/refractory rule: spikes counted
+  when V rises through -20 mV. Answer neurons stay passive integrators. Needs --local-learning (no backward pass).
+- Single neuron: rests at -70.4 mV; threshold 2-3 uA/cm^2; spikes peak +48 mV at every input; 28 / 84 / 151 / 212 Hz
+  at 3 / 5 / 8 / 12 uA/cm^2 (fires slowly, like cortex); inter-spike gap stretches x2.2 over a second at 3 uA/cm^2.
+- dev-13 + ion channels, MNIST seed 1, 1 epoch: 63% (121 s per epoch, ~40x integrate-and-fire). 9-epoch moving vs
+  frozen running.

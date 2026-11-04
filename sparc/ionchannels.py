@@ -1,0 +1,157 @@
+"""Ion-channel neurons (owner, 2026-11-04: "the sodium, potassium, all the ion channels that actually make a neuron fire").
+
+A Hodgkin-Huxley-type model of a regular-spiking cortical pyramidal neuron, with the published equations and constants
+of Pospischil et al. 2008 (Biol. Cybern. 99: 427-441), built on Traub & Miles 1991:
+
+    C dV/dt = I - g_Na m^3 h (V - E_Na) - g_Kd n^4 (V - E_K) - g_M p (V - E_K) - g_L (V - E_L)
+
+  * fast sodium (m^3 h): opens within a fraction of a millisecond as V rises, then h shuts it: the spike's upstroke
+  * delayed-rectifier potassium (n^4): opens more slowly and brings V back down, past rest: the after-dip
+  * slow M-type potassium (p, time constant up to ~600 ms): builds up with firing: spike-frequency adaptation
+  * leak: holds the resting voltage
+
+Each gate x follows dx/dt = alpha_x(V) (1 - x) - beta_x(V) x (M: dp/dt = (p_inf(V) - p) / tau_p(V)). No threshold, no
+reset, no refractory rule: the spike, its all-or-none size, the refractory period and the after-dip all come out of the
+channels. Units: mV, ms, uA/cm^2, mS/cm^2, uF/cm^2 (C = 1, so a current of 1 uA/cm^2 moves V by 1 mV/ms).
+
+Integration: gates by the exponential (Rush-Larsen) method, exact for each gate at fixed V over a step; V by forward
+Euler; DT = 0.025 ms (40 steps per 1 ms tick). A spike is counted when V rises through SPIKE_AT (-20 mV).
+
+Synaptic input and drive arrive as current (the same units the integrate-and-fire neuron uses as mV per ms), scaled by
+INPUT_GAIN. Answer neurons stay passive integrators (they read out, they don't fire), as in local learning.
+"""
+
+import numba
+import numpy as np
+
+C_M = 1.0  # uF/cm^2
+G_NA, G_KD, G_M, G_L = 50.0, 5.0, 0.07, 0.1  # mS/cm^2
+E_NA, E_K, E_L = 50.0, -90.0, -70.0  # mV
+V_T = -56.2  # mV: shifts the sodium / potassium rate curves (sets the firing threshold)
+TAU_MAX = 608.0  # ms: the M current's slowest time constant
+DT = 0.025  # ms per integration step
+SPIKE_AT = -20.0  # mV: a spike is counted when V rises through this
+INPUT_GAIN = 0.5  # uA/cm^2 per unit of the model's input current (calibrated: ~20 Hz under homeostasis)
+V_START = -70.0
+
+
+@numba.njit(cache=True, inline="always")
+def _xexp(x, k):
+    """x / (exp(x / k) - 1), finite at x = 0 (where it equals k)."""
+    if abs(x) < 1e-6:
+        return k
+    return x / (np.exp(x / k) - 1.0)
+
+
+@numba.njit(cache=True, inline="always")
+def _rates(v):
+    """alpha and beta of m, h, n, and p_inf, tau_p at voltage v (Pospischil et al. 2008, Traub & Miles 1991)."""
+    u = v - V_T
+    am = 0.32 * _xexp(-(u - 13.0), 4.0)  # -0.32 (u - 13) / (exp(-(u - 13) / 4) - 1)
+    bm = 0.28 * _xexp(u - 40.0, 5.0)  # 0.28 (u - 40) / (exp((u - 40) / 5) - 1)
+    ah = 0.128 * np.exp(-(u - 17.0) / 18.0)
+    bh = 4.0 / (1.0 + np.exp(-(u - 40.0) / 5.0))
+    an = 0.032 * _xexp(-(u - 15.0), 5.0)
+    bn = 0.5 * np.exp(-(u - 10.0) / 40.0)
+    p_inf = 1.0 / (1.0 + np.exp(-(v + 35.0) / 10.0))
+    tau_p = TAU_MAX / (3.3 * np.exp((v + 35.0) / 20.0) + np.exp(-(v + 35.0) / 20.0))
+    return am, bm, ah, bh, an, bn, p_inf, tau_p
+
+
+@numba.njit(cache=True, inline="always")
+def _gate(x, a, b, dt):
+    """Rush-Larsen step: x relaxes exactly toward a / (a + b) with time constant 1 / (a + b) over dt."""
+    s = a + b
+    inf = a / s
+    return inf + (x - inf) * np.exp(-s * dt)
+
+
+@numba.njit(cache=True)
+def steady_gates(v):
+    am, bm, ah, bh, an, bn, p_inf, tau_p = _rates(v)
+    return am / (am + bm), ah / (ah + bh), an / (an + bn), p_inf
+
+
+@numba.njit(parallel=True, fastmath=False, cache=True)
+def forward_hh(drive, ptr, o_dst, o_delay, o_eff, max_delay, is_out, n_out, ticks, voltage_scale, mem_decay,
+               syn_decay, v_rest, gap, level_ref, input_gain):
+    """One look at the images with ion-channel neurons; returns what the integrate-and-fire engine returns
+    (spikes, xs, out, count, charge, shown). Answer neurons (is_out >= 0) integrate passively, never fire."""
+    B, N = drive.shape
+    R = max_delay + 1
+    steps = int(round(1.0 / DT))
+    spikes = np.zeros((B, ticks, N), dtype=drive.dtype)
+    xs = np.zeros((B, ticks, N), dtype=drive.dtype)  # (V - level_ref) / gap at the tick's end: the local gate's input
+    out = np.zeros((B, n_out), dtype=drive.dtype)
+    count = np.zeros((B, N), dtype=drive.dtype)
+    charge = np.zeros((ticks, N), dtype=drive.dtype)
+    shown = np.zeros((ticks, N), dtype=drive.dtype)
+    m0, h0, n0, p0 = steady_gates(V_START)
+    for b in numba.prange(B):
+        v = np.full(N, V_START)
+        m = np.full(N, m0)
+        h = np.full(N, h0)
+        n = np.full(N, n0)
+        p = np.full(N, p0)
+        i = np.zeros(N)
+        ring = np.zeros((R, N))
+        for t in range(ticks):
+            slot = t % R
+            for k in range(N):
+                i[k] = syn_decay * i[k] + ring[slot, k]
+                j = is_out[k]
+                if j >= 0:  # answer neuron: passive integrator (as the integrate-and-fire one with no threshold)
+                    v[k] = v_rest + mem_decay * (v[k] - v_rest) + i[k] + drive[b, k]
+                    out[b, j] += voltage_scale * (v[k] - v_rest) / gap / ticks
+                    xs[b, t, k] = (v[k] - level_ref) / gap
+                    if b == 0:
+                        shown[t, k] = v[k]
+                    continue
+                current = input_gain * (i[k] + drive[b, k])  # uA/cm^2, held over the tick
+                fired = False
+                vk, mk, hk, nk, pk = v[k], m[k], h[k], n[k], p[k]
+                for _ in range(steps):
+                    am, bm, ah, bh, an, bn, p_inf, tau_p = _rates(vk)
+                    mk = _gate(mk, am, bm, DT)
+                    hk = _gate(hk, ah, bh, DT)
+                    nk = _gate(nk, an, bn, DT)
+                    pk = p_inf + (pk - p_inf) * np.exp(-DT / tau_p)
+                    i_ion = (G_NA * mk * mk * mk * hk * (vk - E_NA) + G_KD * nk * nk * nk * nk * (vk - E_K)
+                             + G_M * pk * (vk - E_K) + G_L * (vk - E_L))
+                    v_new = vk + DT * (current - i_ion) / C_M
+                    if vk < SPIKE_AT <= v_new:
+                        fired = True
+                    vk = v_new
+                v[k], m[k], h[k], n[k], p[k] = vk, mk, hk, nk, pk
+                s = 1.0 if fired else 0.0
+                spikes[b, t, k] = s
+                count[b, k] += s
+                xs[b, t, k] = (vk - level_ref) / gap
+                if b == 0:
+                    c = (vk - v_rest) / (level_ref - v_rest)
+                    charge[t, k] = 0.0 if c < 0 else (1.0 if c > 1 else c)
+                    shown[t, k] = vk
+            for k in range(N):
+                if spikes[b, t, k] > 0:
+                    for e in range(ptr[k], ptr[k + 1]):
+                        ring[(t + o_delay[e]) % R, o_dst[e]] += o_eff[e]
+            ring[slot, :] = 0
+    return spikes, xs, out, count, charge, shown
+
+
+def single_neuron(current: float, ms: float = 1000.0):
+    """Voltage trace (every DT) of one neuron under a constant current (uA/cm^2): for checking the model."""
+    v = V_START
+    m, h, n, p = steady_gates(v)
+    trace, spikes = [], []
+    for step in range(int(ms / DT)):
+        am, bm, ah, bh, an, bn, p_inf, tau_p = _rates(v)
+        m, h, n = _gate(m, am, bm, DT), _gate(h, ah, bh, DT), _gate(n, an, bn, DT)
+        p = p_inf + (p - p_inf) * np.exp(-DT / tau_p)
+        i_ion = G_NA * m ** 3 * h * (v - E_NA) + G_KD * n ** 4 * (v - E_K) + G_M * p * (v - E_K) + G_L * (v - E_L)
+        v_new = v + DT * (current - i_ion) / C_M
+        if v < SPIKE_AT <= v_new:
+            spikes.append(step * DT)
+        v = v_new
+        trace.append(v)
+    return np.array(trace), np.array(spikes)
