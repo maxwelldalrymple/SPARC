@@ -888,3 +888,14 @@ average that out. Next: batch 2-3 features, then a sweep of release probability 
 Honest reading: no feature raises accuracy on its own at 9 epochs (one seed, noise about ±0.5). The losses add up,
 release failures and the synapse cap being the largest. Next: milder release failures (0.9, 0.75) and the
 near-neutral group together (conductance, turnover, blood, gap junctions + interneurons, diffusion), moving vs frozen.
+
+### 2026-11-04: batch 4 (same setup; baseline moving 87.8 / frozen 84.3)
+| Run | Held-out |
+|---|---|
+| release probability 0.9 | 81.55 (-6.25) |
+| release probability 0.75 | 74.85 (-12.95) |
+| near-neutral group (conductance, turnover, blood, interneurons + gap junctions, diffusion), moving | 82.35 |
+| the same group, frozen | 83.35 |
+Even 10% release failures cost 6 points, so with this few ticks per image the readout needs every spike. The
+near-neutral features together cost 5.5 points and remove movement's advantage (frozen wins by 1.0). Decision:
+the extra physics stays as switches, off by default. The ion-channel dev-13 (push 4) remains the candidate.
