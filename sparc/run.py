@@ -355,7 +355,8 @@ def main() -> None:
               and args.local_wiring == 8 and args.fixed_wiring and args.fixed_input and args.wiring_rate == 1.0)
     sparc13 = (core12 and args.local_learning and args.shortcut and not args.push_fades and args.move_until == 1.0
                and args.move_layers is None and args.push_smooth == 0 and not args.ion_channels)
-    version = "SPARC-dev-13" if sparc13 else "SPARC-dev-12" if sparc12 else "SPARC-dev-11" if sparc11 else ("SPARC-dev-10" if args.final else "SPARC-dev-9") if sparc9 else "SPARC-dev-8" if sparc8 else "SPARC-dev-7" if sparc7 else "SPARC-dev-6" if sparc6 else "SPARC-dev-5" if sparc5 else "SPARC-dev-4" if sparc4 else "SPARC-dev-3" if sparc3 else "SPARC-dev-2" if sparc2 else MODEL
+    # anything built on dev-12's layout with local learning is a dev-13 (a variant unless exactly dev-13)
+    version = "SPARC-dev-13" if sparc13 or (core12 and args.local_learning) else "SPARC-dev-12" if sparc12 else "SPARC-dev-11" if sparc11 else ("SPARC-dev-10" if args.final else "SPARC-dev-9") if sparc9 else "SPARC-dev-8" if sparc8 else "SPARC-dev-7" if sparc7 else "SPARC-dev-6" if sparc6 else "SPARC-dev-5" if sparc5 else "SPARC-dev-4" if sparc4 else "SPARC-dev-3" if sparc3 else "SPARC-dev-2" if sparc2 else MODEL
     exact = sparc13 or sparc12 or sparc11 or sparc9 or sparc3 or sparc6 or sparc7 or sparc8 or (sparc2 and args.conduction_speed == 100.0 and args.readout == "spikes" and args.gain == 1.0)
     recorder.meta["model"] = (version if exact or not experiment else f"{version} variant") if full else f"{MODEL} variant"
     recorder.meta["experiment"] = {"rewire": args.rewire, "move": args.move, "settle": args.settle,
