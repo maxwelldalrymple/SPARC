@@ -678,3 +678,10 @@ A third fewer ticks buys only 1.14x (expected ~1.3x from the profile): the per-s
   Organ A 78.4 vs 78.0 (better on 4/5 seeds), CIFAR 33.5 vs 32.9 (noisy). Avg 75.94 vs 75.64 (+0.3): small, never
   worse, mostly inside the noise. vs frozen: +1.14.
 - Candidate dev-11: 5 px fields + bounce (not yet tested together).
+
+## 2026-11-03: dev-11 candidate test: 36 fields, 5 px, moving, bouncing edge (fov-combo), 5 sets x 5 seeds
+- fov-combo 77.98 avg (MNIST 95.8, Fashion 86.5, KMNIST 90.3, Organ A 81.6, CIFAR 35.7); same fields with a dead-stop
+  edge 78.14; frozen 77.52; same 36 neurons seeing the whole image 79.54; dev-9 (121 whole-image neurons) 83.24.
+- vs frozen, per seed: MNIST +0.5 (4/5), KMNIST +1.3 (4/5), Organ A +0.8 (noisy), Fashion and CIFAR level.
+- The bounce gain seen with 3 px fields (+0.3) is gone at 5 px (-0.16, inside the noise): wider fields park fewer
+  neurons half off the image, so there is less for the bounce to fix.
