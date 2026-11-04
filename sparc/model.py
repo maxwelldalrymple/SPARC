@@ -194,14 +194,25 @@ class Trainer:
             p.grad = None
         if getattr(self.model, "learn_positions", False):  # positions get a gradient but aren't stepped here:
             self.model.net.positions = self.model.net.positions.detach().requires_grad_(True)  # physics moves them
-        logits = self.model.forward(x)
-        loss = task_loss(self.loss_kind, logits, labels)
-        total = loss
-        if self.activity > 0 and getattr(self.model, "rates", None) is not None:
-            total = loss + self.activity * activity_penalty(self.model, max_rate=self.max_rate)
+        local = getattr(self.model, "local_learning", False)
+        if local:  # no backpropagation: look, then learn by the local rule (realistic.local_loss)
+            with torch.no_grad():
+                logits = self.model.forward(x)
+            loss = task_loss(self.loss_kind, logits, labels)
+            total = self.model.local_loss(x, logits, labels)
+        else:
+            logits = self.model.forward(x)
+            loss = task_loss(self.loss_kind, logits, labels)
+            total = loss
+            if self.activity > 0 and getattr(self.model, "rates", None) is not None:
+                total = loss + self.activity * activity_penalty(self.model, max_rate=self.max_rate)
         total.backward()
+        for p in params:
+            if p.grad is None:
+                p.grad = torch.zeros_like(p)
         self.grad_norm = float(torch.sqrt(sum((p.grad ** 2).sum() for p in params)))
-        self.node_error = params[1].grad.detach().abs().clone()  # how much each neuron's input matters to the loss
+        # how much each neuron's input matters to the loss (local learning: its need)
+        self.node_error = self.model.node_need.clone() if local else params[1].grad.detach().abs().clone()
         net_pos = self.model.net.positions
         self.position_grad = net_pos.grad.detach().clone() if net_pos.grad is not None else None
         self.steps += 1

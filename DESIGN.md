@@ -742,3 +742,14 @@ A third fewer ticks buys only 1.14x (expected ~1.3x from the profile): the per-s
   Movement pays only when the weights it sits behind can't adapt; every bit of weight learning given back buys
   accuracy and takes movement's job. A choice for the owner: position as SPARC's way of learning (fixed wiring,
   ~79.3, movement clearly matters) or as a layout that weights adapt to (~82, movement doesn't matter).
+
+## 2026-11-03: SPARC-dev-12: movement dictates learning (owner)
+- Owner: "ultimately I want the movement to dictate the learning". dev-12 = 81 receptive fields (5 px start, learned
+  widths, held on the image, bouncing), layer 1 -> 2 wiring by distance only (8 px, not learned), input weights not
+  learned (random, fixed): weights learn only into the answer neurons (+ biases, thresholds); moving, resizing and
+  rewiring do the rest. Benchmark id sparc-12 (= s12-cand). Tag sparc-dev-12.
+- 5 sets x 5 seeds, moving vs frozen: MNIST 73.9 vs 59.5, Fashion 73.4 vs 66.4, KMNIST 61.5 vs 46.6, Organ A 54.3 vs
+  44.4, CIFAR 26.0 vs 21.6. Average 57.82 vs 47.70 (+10.1); moving better on all 25 seed pairs.
+- Cost: ~24 points below weight-trained versions (~82). Movement now carries the learning; accuracy is the next job.
+- NEURON-CHECKLIST.md: 50 real-neuron properties vs SPARC (17 done, 12 partly, 21 missing). Owner: add local learning,
+  chemical fields, noise; neuron birth/death noted (SPARC prunes connections, never neurons).

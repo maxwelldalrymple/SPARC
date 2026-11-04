@@ -52,6 +52,8 @@ MAX_DELAY = 20  # ms
 SYN_GAIN = 15.0  # mV of synaptic current per unit of effective weight per spike (calibrated: 10-50 Hz)
 DRIVE_GAIN = 150.0  # steady mV above rest per unit of constant drive (bias, image), before leak
 INHIBITORY_FRACTION = 0.2
+TARGET_RATE = 0.02  # local learning's homeostasis: spikes per ms each neuron settles toward (20 Hz)
+HOMEOSTASIS = 20.0  # mV the threshold moves per step per spike/ms off target
 VOLTAGE_SCALE = 5.0  # voltage readout: average charge (0 = rest, 1 = threshold) x this = the answer's score
 
 MEM_DECAY = math.exp(-1 / TAU_MEM)
@@ -119,7 +121,8 @@ class RealisticModel:
                  falloff_scale: float | None = FALLOFF_SCALE, seed: int = 0, dale: bool = True,
                  gain: float = 1.0, readout: str = "spikes", conduction_speed: float = CONDUCTION_SPEED,
                  receptive: float = 0.0, learn_width: bool = False, local_wiring: float = 0.0,
-                 fixed_wiring: bool = False, wiring_rate: float = 1.0, fixed_input: bool = False):
+                 fixed_wiring: bool = False, wiring_rate: float = 1.0, fixed_input: bool = False,
+                 local_learning: bool = False):
         self.net = net
         # experiments: gain scales every signal (synaptic and drive: higher firing rates); readout "voltage" reads the
         # answer from how charged each answer neuron gets on average instead of its spike count; conduction_speed sets
@@ -159,6 +162,14 @@ class RealisticModel:
         # fixed input (SPARC-dev-12, owner: "I want the movement to dictate the learning"): the pixel -> first-layer
         # weights keep their random starting values; what a neuron sees changes only by moving or resizing its field
         self.fixed_input = fixed_input and receptive > 0
+        # local learning with a chemical field (2026-11-03, owner: "add them"): no backpropagation. The answer neurons
+        # get a teaching signal (fire more / less); every other neuron's need is passed back one synapse at a time
+        # (like the growth factors targets release for their inputs). Each connection learns only from its own two
+        # ends: sender activity x receiver need. Needy neurons release growth factor that spreads through space; neurons
+        # active with them climb toward them, and receptive fields drift toward the pixels that fed them.
+        # Thresholds keep firing near a target rate (homeostasis); biases stay as they start.
+        self.local_learning = local_learning
+        self.node_need = None
         start = (net.node_layer[net.edge_src] == 0) & (net.node_layer[net.edge_dst] == 1)
         self.fixed_strength = float(net.weights[start].abs().mean()) if start.any() else 0.0
         if receptive > 0:
@@ -299,12 +310,42 @@ class RealisticModel:
         self.last_voltage = torch.from_numpy(shown)[:, None] if self.trace else None
         return out
 
+    def local_loss(self, x: torch.Tensor, logits: torch.Tensor, labels: torch.Tensor) -> torch.Tensor:
+        """A stand-in loss whose gradient is the local rule: for every connection -(sender rate x receiver need), for
+        every position and field width the pull of the growth-factor field. Rates and needs carry no gradient, so no
+        error travels through the network: each update uses only what its own two ends know."""
+        net = self.net
+        n_out = len(self.outputs)
+        rates = torch.from_numpy(self._count).float() / self.ticks  # (batch, N) spikes per ms, no gradient
+        teach = torch.nn.functional.one_hot(labels, n_out).float() - torch.softmax(logits.detach().float(), dim=1)
+        eff = self.effective_weights()  # gradient into the readout weights and (through distance) the positions
+        need = torch.zeros_like(rates)
+        need[:, self.outputs] = teach
+        src, dst = net.edge_src, net.edge_dst
+        layer = net.node_layer
+        top = int(layer.max())
+        with torch.no_grad():  # the need passed back, one synapse at a time (retrograde growth factor)
+            e = eff.detach()
+            for l in range(top - 1, -1, -1):
+                pick = (layer[src] == l) & (layer[dst] == l + 1)
+                need.index_add_(1, src[pick], need[:, dst[pick]] * e[pick])
+        z = torch.zeros_like(rates).index_add(1, dst, rates[:, src] * eff)  # each receiver's input from senders
+        w_in = self.w_in * self.fields() if self.receptive > 0 else self.w_in
+        z_first = x.float() @ w_in.float()  # first layer: input from its receptive field (fields move and resize)
+        self.node_need = need.abs().mean(dim=0)  # guided growth reads where the need is
+        return -((need * z).sum(dim=1).mean() + (need[:, self.first] * z_first).sum(dim=1).mean())
+
     def parameters(self):
+        if self.local_learning:  # biases fixed, thresholds by homeostasis (after_step), the rest by the local rule
+            return [self.net.weights, self.log_width] if self.learn_width else [self.net.weights]
         params = [self.net.weights, self.net.biases, self.threshold] if self.fixed_input else \
             [self.net.weights, self.net.biases, self.w_in, self.threshold]
         return [*params, self.log_width] if self.learn_width else params
 
     def after_step(self):
+        if self.local_learning and getattr(self, "_count", None) is not None:  # homeostasis: about 20 spikes a second
+            rate = torch.from_numpy(self._count.mean(axis=0)).float() / self.ticks
+            self.threshold = self.threshold.detach() + HOMEOSTASIS * (rate - TARGET_RATE)
         self.threshold = self.threshold.detach().clamp(*THRESHOLD_RANGE)
         net = self.net
         if self._before is not None and len(self._before) == len(net.weights):

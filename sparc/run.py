@@ -101,6 +101,10 @@ def main() -> None:
     parser.add_argument("--fixed-wiring", action="store_true",
                         help="with --local-wiring: layer 1 -> 2 weights aren't learned (all the same strength, times "
                              "the distance reach), so moving neurons is the only way that wiring can change")
+    parser.add_argument("--local-learning", action="store_true",
+                        help="no backpropagation: each connection learns from its own two ends (sender activity x "
+                             "receiver need), needy neurons release growth factor that the others climb toward, "
+                             "thresholds by homeostasis")
     parser.add_argument("--fixed-input", action="store_true",
                         help="with --receptive: pixel -> first-layer weights aren't learned (random, fixed); moving and "
                              "resizing fields is the only way what a neuron sees can change")
@@ -268,10 +272,18 @@ def main() -> None:
     sparc11 = (core9 and (args.layers or "").replace(" ", "") == "6x6,6x6" and args.receptive == 5 and args.push == 64
                and args.retina and args.retina_bounce and args.tiling == 0 and not args.learn_width
                and not args.local_wiring and not args.fixed_wiring
-               and args.wiring_rate == 1.0 and not args.fixed_input)
+               and args.wiring_rate == 1.0 and not args.fixed_input
+               and not args.local_learning)
     # SPARC-dev-9 trained until it stops improving (--final) is SPARC-dev-10 (owner, 2026-11-03: back to dev names)
-    version = "SPARC-dev-11" if sparc11 else ("SPARC-dev-10" if args.final else "SPARC-dev-9") if sparc9 else "SPARC-dev-8" if sparc8 else "SPARC-dev-7" if sparc7 else "SPARC-dev-6" if sparc6 else "SPARC-dev-5" if sparc5 else "SPARC-dev-4" if sparc4 else "SPARC-dev-3" if sparc3 else "SPARC-dev-2" if sparc2 else MODEL
-    exact = sparc11 or sparc9 or sparc3 or sparc6 or sparc7 or sparc8 or (sparc2 and args.conduction_speed == 100.0 and args.readout == "spikes" and args.gain == 1.0)
+    # SPARC-dev-12 (owner, 2026-11-03: "I want the movement to dictate the learning"): 81 receptive fields with learned
+    # widths, layer 1 -> 2 wiring set only by distance (local, 8 px, not learned), input weights not learned: weights
+    # learn only into the answer neurons, so moving, resizing and rewiring do the rest
+    sparc12 = (core9 and (args.layers or "").replace(" ", "") == "9x9,6x6" and args.receptive == 5 and args.push == 64
+               and args.retina and args.retina_bounce and args.tiling == 0 and args.learn_width
+               and args.local_wiring == 8 and args.fixed_wiring and args.fixed_input and args.wiring_rate == 1.0
+               and not args.local_learning)
+    version = "SPARC-dev-12" if sparc12 else "SPARC-dev-11" if sparc11 else ("SPARC-dev-10" if args.final else "SPARC-dev-9") if sparc9 else "SPARC-dev-8" if sparc8 else "SPARC-dev-7" if sparc7 else "SPARC-dev-6" if sparc6 else "SPARC-dev-5" if sparc5 else "SPARC-dev-4" if sparc4 else "SPARC-dev-3" if sparc3 else "SPARC-dev-2" if sparc2 else MODEL
+    exact = sparc12 or sparc11 or sparc9 or sparc3 or sparc6 or sparc7 or sparc8 or (sparc2 and args.conduction_speed == 100.0 and args.readout == "spikes" and args.gain == 1.0)
     recorder.meta["model"] = (version if exact or not experiment else f"{version} variant") if full else f"{MODEL} variant"
     recorder.meta["experiment"] = {"rewire": args.rewire, "move": args.move, "settle": args.settle,
                                    "readout": args.readout, "gain": args.gain, "conduction_speed": args.conduction_speed,
@@ -291,7 +303,8 @@ def main() -> None:
                                        conduction_speed=args.conduction_speed, receptive=args.receptive,
                                        learn_width=args.learn_width, local_wiring=args.local_wiring,
                                        fixed_wiring=args.fixed_wiring, wiring_rate=args.wiring_rate,
-                                       fixed_input=args.fixed_input, falloff_scale=args.falloff or None, seed=args.seed, dale=not args.no_dale)
+                                       fixed_input=args.fixed_input, local_learning=args.local_learning,
+                                       falloff_scale=args.falloff or None, seed=args.seed, dale=not args.no_dale)
             elif args.neuron == "spiking":
                 model = SpikingModel(net, ticks=args.ticks or SPIKE_TICKS, falloff_scale=args.falloff or None,
                                      seed=args.seed)
