@@ -92,6 +92,12 @@ def main() -> None:
     parser.add_argument("--push", type=float, default=1.0,
                         help="learned movement: how hard the error pushes nodes, times the starting weight pulls (1 = "
                              "as strong as them, the default)")
+    parser.add_argument("--move-until", type=float, default=1.0,
+                        help="learned movement only during this first share of training (neurons migrate early, then "
+                             "settle, as in development); 1 = all of it")
+    parser.add_argument("--push-fades", action="store_true",
+                        help="learned movement: scale the push once at the start instead of every step, so it fades as "
+                             "the learning signal shrinks and neurons settle")
     parser.add_argument("--retina", action="store_true",
                         help="receptive fields stay on the image: first-layer neurons can't move past its edge (as "
                              "real receptive fields can't leave the eye)")
@@ -101,6 +107,8 @@ def main() -> None:
     parser.add_argument("--fixed-wiring", action="store_true",
                         help="with --local-wiring: layer 1 -> 2 weights aren't learned (all the same strength, times "
                              "the distance reach), so moving neurons is the only way that wiring can change")
+    parser.add_argument("--shortcut", action="store_true",
+                        help="the answer neurons also hear every first-layer neuron directly (shortcut connections)")
     parser.add_argument("--local-learning", action="store_true",
                         help="no backpropagation: each connection learns from its own two ends (sender activity x "
                              "receiver need), needy neurons release growth factor that the others climb toward, "
@@ -237,6 +245,13 @@ def main() -> None:
         args.outputs = num_classes(args.data)
     net = build_network(layers, space, seed=args.seed, outputs=args.outputs,  # fresh random weights and biases
                         density=args.density if args.density < 1 else None, lateral=args.lateral or None)
+    if args.shortcut:  # the answer neurons also hear the first layer directly (shortcut connections, as in cortex)
+        first = torch.nonzero(net.node_layer == 0).flatten()
+        answers = torch.nonzero(net.pinned).flatten()
+        a, b = torch.meshgrid(first, answers, indexing="ij")
+        gen = torch.Generator().manual_seed(args.seed + 7)
+        bound = 1 / math.sqrt(len(first) + int((net.node_layer == net.node_layer[answers[0]] - 1).sum()))
+        net.add_edges(a.flatten(), b.flatten(), (torch.rand(a.numel(), generator=gen) * 2 - 1) * bound)
     if args.motion == "dynamics":
         motion = DynamicsMotion(net, unit=args.unit, restitution=args.restitution, drag=args.drag,
                                 collisions=not args.no_collisions, seed=args.seed, repulsion=args.repulsion,
@@ -273,7 +288,8 @@ def main() -> None:
                and args.retina and args.retina_bounce and args.tiling == 0 and not args.learn_width
                and not args.local_wiring and not args.fixed_wiring
                and args.wiring_rate == 1.0 and not args.fixed_input
-               and not args.local_learning)
+               and not args.local_learning and not args.shortcut and not args.push_fades
+               and args.move_until == 1.0)
     # SPARC-dev-9 trained until it stops improving (--final) is SPARC-dev-10 (owner, 2026-11-03: back to dev names)
     # SPARC-dev-12 (owner, 2026-11-03: "I want the movement to dictate the learning"): 81 receptive fields with learned
     # widths, layer 1 -> 2 wiring set only by distance (local, 8 px, not learned), input weights not learned: weights
@@ -360,9 +376,10 @@ def main() -> None:
         trainer.model.learn_positions = True
     base_force = getattr(motion, "force_scale", None)
     push_size = None  # learned movement: the error's push is scaled to the size of the starting weight pulls
+    push_mean = None  # --push-fades: the signal's size at the first step
 
     def steer_motion():
-        nonlocal push_size
+        nonlocal push_size, push_mean
         if args.motion != "dynamics" or not trainer:
             return
         scale = settle_scale(steps / max(total_steps, 1)) if args.settle else 1.0
@@ -374,7 +391,14 @@ def main() -> None:
                 push_size = float(np.linalg.norm(motion._forces(), axis=1).mean())
                 motion.pull_scale = args.pull_share  # 0 (the default): only the error and personal space move nodes
             mean = float(np.linalg.norm(g, axis=1).mean()) or 1.0
+            if args.push_fades:  # scaled once, at the start: the push shrinks as the signal does (chemotaxis slows
+                # (as the gradient flattens), so neurons settle once there is nothing left to gain
+                if push_mean is None:
+                    push_mean = mean
+                mean = push_mean
             motion.external = -g / mean * push_size * args.push  # downhill on the loss (x --push the old pulls)
+            if args.move_until < 1 and steps / max(total_steps, 1) >= args.move_until:  # migration is over: they settle
+                motion.external = np.zeros_like(motion.external)
             if args.tiling > 0:
                 first = trainer.model.first.numpy()
                 push = float(np.linalg.norm(motion.external[first], axis=1).mean())

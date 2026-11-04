@@ -198,6 +198,7 @@ class FastLook(torch.autograd.Function):
         ctx.saved = (spikes, resting, xs, ptr, o_dst, o_delay, o_eff, o_edge, max_delay, is_out, voltage_readout,
                      slope, n_out)
         FastLook.last = (spikes, count, charge, shown)  # spikes (B, T, N): the caller turns them round if it needs to
+        FastLook.xs = xs  # (B, T, N) (voltage - threshold) / GAP each tick: local learning's depolarisation gate
         return torch.from_numpy(out), torch.from_numpy(count / ticks)  # firing rates, exactly spikes.mean(axis=1)
 
     @staticmethod

@@ -763,3 +763,19 @@ A third fewer ticks buys only 1.14x (expected ~1.3x from the profile): the per-s
 - MNIST seed 1, 9 epochs, dev-12 settings: local moving 36.5%, local frozen 35.8% (dev-12 with backprop: 76.2 / 61.7).
   It learns, but plateaus by epoch 2 and movement adds little yet. Not adopted. Open: why the readout plateaus
   (dev-12's backprop also tuned biases, thresholds and widths), then noise (owner: yes).
+
+## 2026-11-04: debugging local learning (MNIST seed 1, dev-12 settings, 9 epochs)
+- Readout rule was right (0.85 aligned with backprop's gradient) but layer 2 was silent at the start, then
+  homeostasis on thresholds hit its floor (-65 mV). Homeostasis now moves biases (intrinsic excitability): ~20 Hz in
+  ~45 steps.
+- The real ceiling: a linear classifier on layer-2 rates gets 30.7% (layer 1: 73.4%, pixels 89.3%). The fixed
+  distance-only layer 1 -> 2 wiring blurs most information away. --shortcut (answer neurons also hear layer 1, as
+  in cortex): local frozen 80.7%.
+- Depolarisation gate (NMDA-like: a neuron's synapses change only near its firing point, from its own voltage) and the
+  need now passed back through shortcuts: layer-1 position signal 0.47 -> 0.88 aligned with the exact gradient.
+  Local frozen 84.1% with NO backpropagation (dev-12 with backprop: 76.2 moving, 61.7 frozen).
+- Movement under local learning still loses: push 64 66.2, push 8 82.2, push 2 83.2 vs frozen 84.1. Moving runs peak
+  early (~77%) then decline, even with movement stopped after 15% or 30% of training (--move-until): the layout movement
+  leaves behind degrades later, the frozen grid doesn't. Fading push (--push-fades): worse (the local signal grows).
+  Physics alone (push 0) is harmless (80.9). Next: find what decays after movement (fields piling up, layer-2 inputs
+  lost, biases running away).

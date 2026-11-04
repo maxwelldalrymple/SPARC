@@ -54,7 +54,7 @@ DRIVE_GAIN = 150.0  # steady mV above rest per unit of constant drive (bias, ima
 INHIBITORY_FRACTION = 0.2
 TARGET_RATE = 0.02  # local learning's homeostasis: spikes per ms each neuron settles toward (20 Hz)
 SILENT = 1000.0  # local learning: the answer neurons' threshold (never reached: they integrate, never fire)
-HOMEOSTASIS = 20.0  # mV the threshold moves per step per spike/ms off target
+HOMEOSTASIS = 0.5  # bias change per step per spike/ms off target (a unit of bias is about 60 mV of drive at gain 0.4)
 VOLTAGE_SCALE = 5.0  # voltage readout: average charge (0 = rest, 1 = threshold) x this = the answer's score
 
 MEM_DECAY = math.exp(-1 / TAU_MEM)
@@ -168,7 +168,7 @@ class RealisticModel:
         # (like the growth factors targets release for their inputs). Each connection learns only from its own two
         # ends: sender activity x receiver need. Needy neurons release growth factor that spreads through space; neurons
         # active with them climb toward them, and receptive fields drift toward the pixels that fed them.
-        # Thresholds keep firing near a target rate (homeostasis); biases stay as they start.
+        # Biases keep firing near a target rate (homeostasis: intrinsic excitability); thresholds stay as they start.
         self.local_learning = local_learning
         self.node_need = None
         start = (net.node_layer[net.edge_src] == 0) & (net.node_layer[net.edge_dst] == 1)
@@ -305,6 +305,7 @@ class RealisticModel:
                                     delay.numpy().astype(np.int64), is_out, len(self.outputs), self.ticks,
                                     self.readout == "voltage", float(spiking.SLOPE))
         spikes, count, charge, shown = FastLook.last
+        self._xs = FastLook.xs
         self._count = count
         self.rates = rates  # (batch, N) spikes per tick, in the gradient (for the activity rule)
         self._spikes_btn = spikes
@@ -327,11 +328,17 @@ class RealisticModel:
         src, dst = net.edge_src, net.edge_dst
         layer = net.node_layer
         top = int(layer.max())
+        # depolarisation gate (like NMDA receptors): a neuron's synapses only change while it sits near its firing point,
+        # not while silent far below it; each neuron knows its own voltage, so this stays local
+        from . import spiking
+        gate = torch.from_numpy((1.0 / (1.0 + spiking.SLOPE * np.abs(self._xs)) ** 2).mean(axis=1)).float()
         with torch.no_grad():  # the need passed back, one synapse at a time (retrograde growth factor)
             e = eff.detach()
             for l in range(top - 1, -1, -1):
-                pick = (layer[src] == l) & (layer[dst] == l + 1)
-                need.index_add_(1, src[pick], need[:, dst[pick]] * e[pick])
+                pick = (layer[src] == l) & (layer[dst] > l)  # from every layer above (shortcuts too)
+                back = torch.zeros_like(need).index_add_(1, src[pick], need[:, dst[pick]] * e[pick])
+                here = layer == l
+                need[:, here] = back[:, here] * gate[:, here]
         z = torch.zeros_like(rates).index_add(1, dst, rates[:, src] * eff)  # each receiver's input from senders
         w_in = self.w_in * self.fields() if self.receptive > 0 else self.w_in
         z_first = x.float() @ w_in.float()  # first layer: input from its receptive field (fields move and resize)
@@ -347,8 +354,11 @@ class RealisticModel:
 
     def after_step(self):
         if self.local_learning and getattr(self, "_count", None) is not None:  # homeostasis: about 20 spikes a second
+            # through each neuron's resting drive (its bias: intrinsic excitability), which has no floor to hit
             rate = torch.from_numpy(self._count.mean(axis=0)).float() / self.ticks
-            self.threshold = self.threshold.detach() + HOMEOSTASIS * (rate - TARGET_RATE)
+            step = HOMEOSTASIS * (TARGET_RATE - rate)
+            step[self.outputs] = 0.0
+            self.net.biases = self.net.biases.detach() + step
         self.threshold = self.threshold.detach().clamp(*THRESHOLD_RANGE)
         if self.local_learning:  # the answer neurons only integrate (never fire), so more input always means a
             self.threshold[self.outputs] = SILENT  # higher answer: what the local rule assumes
