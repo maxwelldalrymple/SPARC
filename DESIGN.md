@@ -815,3 +815,8 @@ A third fewer ticks buys only 1.14x (expected ~1.3x from the profile): the per-s
   at 3 / 5 / 8 / 12 uA/cm^2 (fires slowly, like cortex); inter-spike gap stretches x2.2 over a second at 3 uA/cm^2.
 - dev-13 + ion channels, MNIST seed 1, 1 epoch: 63% (121 s per epoch, ~40x integrate-and-fire). 9-epoch moving vs
   frozen running.
+- 9 epochs, MNIST seed 1, dev-13 + ion channels: moving 74.15%, frozen 81.85% (integrate-and-fire dev-13: 86.15 /
+  83.9). Ion channels cost 2 points frozen and break movement again (-7.7). Likely cause: the local gate reads V at
+  the end of each 1 ms tick, which for a channel neuron lands anywhere on the spike (+48 mV peak, after-dip, rising
+  phase), so "how close to firing" is noisy and the layer-1 signal misleads, as before the sliding-baseline fix.
+  Candidate fix: gate from the tick's average subthreshold voltage. Not adopted yet.
