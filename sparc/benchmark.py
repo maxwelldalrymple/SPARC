@@ -155,6 +155,8 @@ DESCRIPTIONS = {
        for n in (8, 9) for m in ("move", "static", "dense")},
     "s11-lw": "SPARC-dev-11 with each neuron learning its own field width (from 5 pixels)",
     "f9-lw": "81 moving fields (dev-11 rules) with each neuron learning its own field width",
+    "s11-lw-static": "36 frozen fields with each neuron learning its own field width (no movement)",
+    "f9-lw-static": "81 frozen fields with each neuron learning its own field width (no movement)",
     "fov-dense": "Fovea reference: SPARC-dev-9 with a 6x6 first layer that sees every pixel",
     "s9-static": "SPARC-dev-9 neurons and wiring, frozen in place, no rewiring (what movement and rewiring add)",
     "s11-static": "SPARC-dev-11 frozen in place, no rewiring: receptive fields stay where they start",
@@ -195,7 +197,7 @@ BASELINES = ("logistic", "mlp-layout", "mlp-128", "cnn", "mlp-w3", "mlp-w2", "cn
 SPARC_MODELS = ("snn-standard", "sparc", "sparc-no-move", "sparc-no-rewire", "sparc-static",
                 "sparc-guided", "sparc-learned", "sparc-settle", "sparc-2",
                 "sparc-3", "sparc-3-long", "s2-gain", "s2-voltage", "s2-fast", "s2-window", "s2-nodale", "s2-dense", "s2-reach",
-                "sparc-3-w3", "sparc-3-w2", "snn-w3", "snn-w2", "sparc-4", "sparc-5", "sparc-6", "sparc-7", "sparc-8", "sparc-9", "s9-w20", "s9-w25", "s8-static", "sparc-11", "s11-r3", "s11-push64", "s11-retina", "s11-tiling", "fov-move", "fov-static", "fov-dense", "fov-move-w5", "fov-static-w5", "fov-move-w8", "fov-static-w8", "fov-move-bounce", "fov-combo", "f8-move", "f8-static", "f8-dense", "f9-move", "f9-static", "f9-dense", "s11-lw", "f9-lw", "s9-static", "s11-static", *WIRING, *LEARNING, *BOTTLENECKS, *SPEED, *EDGES, *SPEED7)
+                "sparc-3-w3", "sparc-3-w2", "snn-w3", "snn-w2", "sparc-4", "sparc-5", "sparc-6", "sparc-7", "sparc-8", "sparc-9", "s9-w20", "s9-w25", "s8-static", "sparc-11", "s11-r3", "s11-push64", "s11-retina", "s11-tiling", "fov-move", "fov-static", "fov-dense", "fov-move-w5", "fov-static-w5", "fov-move-w8", "fov-static-w8", "fov-move-bounce", "fov-combo", "f8-move", "f8-static", "f8-dense", "f9-move", "f9-static", "f9-dense", "s11-lw", "f9-lw", "s11-lw-static", "f9-lw-static", "s9-static", "s11-static", *WIRING, *LEARNING, *BOTTLENECKS, *SPEED, *EDGES, *SPEED7)
 # how each spiking model is run (sparc.run --dataset plus these)
 # the standard spiking net: textbook neurons, every connection, no space or physics
 SNN = ["--neuron", "spiking", "--density", "1", "--falloff", "0", "--motion", "random", "--speed", "0",
@@ -287,6 +289,8 @@ SPARC_FLAGS.update({f"f{n}-{m}": [*SPARC_FLAGS[base], "--layers", f"{n}x{n},6x6"
                     for m, base in (("move", "sparc-11"), ("static", "fov-static-w5"), ("dense", "sparc-9"))})
 # learned field widths (2026-11-03): each neuron sets its own view, small at the fovea or wide like the periphery
 SPARC_FLAGS.update({"s11-lw": [*SPARC_FLAGS["sparc-11"], "--learn-width"], "f9-lw": [*SPARC_FLAGS["f9-move"], "--learn-width"]})
+SPARC_FLAGS.update({"s11-lw-static": [*SPARC_FLAGS["fov-static-w5"], "--learn-width"],
+                    "f9-lw-static": [*SPARC_FLAGS["f9-static"], "--learn-width"]})  # does movement still pay?
 
 class RowGRU(nn.Module):
     """A GRU that reads the 28 x 28 image one row (28 pixels) per step and answers from its last state."""

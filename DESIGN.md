@@ -709,3 +709,12 @@ A third fewer ticks buys only 1.14x (expected ~1.3x from the profile): the per-s
 - 81 fields + learned widths 82.02 vs fixed 81.54 (+0.48): Organ A 90.8 vs 88.8 (+2.0), MNIST -0.4, others +0.2-0.3.
   0.46 below its whole-image reference (82.48), 1.2 below dev-9 (83.24).
 - Not yet tested: frozen fields with learned widths (does movement still beat frozen once widths adapt?).
+
+## 2026-11-03: frozen fields with learned widths, 5 sets x 5 seeds
+- 36 fields: moving 79.26 vs frozen 79.10 (+0.16). Organ A +0.9 (moving better on 5/5 seeds), KMNIST +0.6 (4/5),
+  CIFAR -0.7, MNIST/Fashion level.
+- 81 fields: moving 82.02 vs frozen 82.20 (-0.18). KMNIST -0.5 (frozen better 5/5), Organ A +0.5, CIFAR -0.8, rest level.
+- Verdict: once widths adapt, widening does most of what movement did; position pays only a little, and only with
+  few fields. Best so far: 81 frozen fields with learned widths, 82.20 (1.0 below dev-9).
+- Next idea: make position decide wiring deeper in (each second-layer neuron hears only first-layer neurons near it,
+  like V1 -> V2), so where neurons sit shapes the network's structure, not just what pixels it sees.
