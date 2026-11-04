@@ -57,6 +57,7 @@ def parse_xyz(text: str) -> tuple[float, float, float]:
 QUICK_CHECK = 500  # held-out images used by the checks between epoch ends
 # tissue (2026-11-04): diffusing growth factor, blood supply, astrocytes
 GRID = 12  # growth-factor grid cells per side of the box
+ADAPT_UP, ADAPT_DOWN, ADAPT_MIN, ADAPT_MAX = 1.05, 0.7, 0.05, 4.0  # --cycle-adapt: per-step push-size change, bounds
 DIFFUSION_SUBSTEPS = 4  # diffusion updates per training step
 FIELD_DECAY = 0.02  # share of the growth factor broken down per update
 VESSEL_REACH = 250.0  # space units: how far a vessel feeds (Gaussian)
@@ -110,6 +111,10 @@ def main() -> None:
                              "many, and repeat (development's move-then-settle, done again and again); 0 = off")
     parser.add_argument("--cycle-shrink", type=float, default=1.0,
                         help="with --cycles: each move phase's push is this share of the last one's (0.5 = halves)")
+    parser.add_argument("--cycle-adapt", action="store_true",
+                        help="each neuron sets its own push size: it grows while the neuron's successive pushes agree "
+                             "(a steady gradient, like a growth cone on a clear trail) and shrinks when they reverse, "
+                             "carried across cycles (delta-bar-delta, Jacobs 1988); replaces --cycle-shrink")
     parser.add_argument("--cycle-freeze-weights", action="store_true",
                         help="with --cycles: the weights don't learn during move phases, so moving and learning take "
                              "turns (each has a still target while it adjusts)")
@@ -455,6 +460,7 @@ def main() -> None:
     base_force = getattr(motion, "force_scale", None)
     push_size = None  # learned movement: the error's push is scaled to the size of the starting weight pulls
     push_mean = None  # --push-fades: the signal's size at the first step
+    adapt_gain, adapt_last = None, None  # --cycle-adapt: each neuron's push size and its last push direction
     push_avg = None  # --push-smooth: the running average of the learning signal
 
     def cycle_phase():
@@ -494,6 +500,16 @@ def main() -> None:
                 phase = cycle_phase()
                 if phase % 2:
                     motion.external = np.zeros_like(motion.external)
+                elif args.cycle_adapt:
+                    nonlocal adapt_gain, adapt_last
+                    if adapt_gain is None or adapt_gain.shape[0] != g.shape[0]:
+                        adapt_gain, adapt_last = np.ones(g.shape[0]), np.zeros_like(g)
+                    agree = (g * adapt_last).sum(axis=1)
+                    adapt_gain = np.clip(np.where(agree > 0, adapt_gain * ADAPT_UP,
+                                                  np.where(agree < 0, adapt_gain * ADAPT_DOWN, adapt_gain)),
+                                         ADAPT_MIN, ADAPT_MAX)
+                    adapt_last = g
+                    motion.external = motion.external * adapt_gain[:, None]
                 else:
                     motion.external = motion.external * args.cycle_shrink ** (phase // 2)
             if args.tiling > 0:
