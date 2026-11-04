@@ -166,6 +166,8 @@ DESCRIPTIONS = {
     "sparc-12": "SPARC-dev-12: movement dictates learning (weights learn only into the answer neurons) (= s12-cand)",
     "s12-cand": "dev-12 candidate: f9-fixed with fixed input weights too - only the readout, biases and thresholds learn by weight; movement, field size and rewiring do the rest",
     "s12-cand-static": "the dev-12 candidate frozen in place",
+    "s12-local": "dev-12 with local learning (no backpropagation: sender x receiver need, growth-factor field, bias homeostasis, NMDA-like gate, sliding baseline) and shortcut connections from layer 1 to the answers",
+    "s12-local-static": "the same, frozen in place",
     "fov-dense": "Fovea reference: SPARC-dev-9 with a 6x6 first layer that sees every pixel",
     "s9-static": "SPARC-dev-9 neurons and wiring, frozen in place, no rewiring (what movement and rewiring add)",
     "s11-static": "SPARC-dev-11 frozen in place, no rewiring: receptive fields stay where they start",
@@ -206,7 +208,7 @@ BASELINES = ("logistic", "mlp-layout", "mlp-128", "cnn", "mlp-w3", "mlp-w2", "cn
 SPARC_MODELS = ("snn-standard", "sparc", "sparc-no-move", "sparc-no-rewire", "sparc-static",
                 "sparc-guided", "sparc-learned", "sparc-settle", "sparc-2",
                 "sparc-3", "sparc-3-long", "s2-gain", "s2-voltage", "s2-fast", "s2-window", "s2-nodale", "s2-dense", "s2-reach",
-                "sparc-3-w3", "sparc-3-w2", "snn-w3", "snn-w2", "sparc-4", "sparc-5", "sparc-6", "sparc-7", "sparc-8", "sparc-9", "s9-w20", "s9-w25", "s8-static", "sparc-11", "s11-r3", "s11-push64", "s11-retina", "s11-tiling", "fov-move", "fov-static", "fov-dense", "fov-move-w5", "fov-static-w5", "fov-move-w8", "fov-static-w8", "fov-move-bounce", "fov-combo", "f8-move", "f8-static", "f8-dense", "f9-move", "f9-static", "f9-dense", "s11-lw", "f9-lw", "s11-lw-static", "f9-lw-static", "f9-local", "f9-local-static", "f9-fixed", "f9-fixed-static", "f9-hybrid", "f9-hybrid-static", "sparc-12", "s12-cand", "s12-cand-static", "s9-static", "s11-static", *WIRING, *LEARNING, *BOTTLENECKS, *SPEED, *EDGES, *SPEED7)
+                "sparc-3-w3", "sparc-3-w2", "snn-w3", "snn-w2", "sparc-4", "sparc-5", "sparc-6", "sparc-7", "sparc-8", "sparc-9", "s9-w20", "s9-w25", "s8-static", "sparc-11", "s11-r3", "s11-push64", "s11-retina", "s11-tiling", "fov-move", "fov-static", "fov-dense", "fov-move-w5", "fov-static-w5", "fov-move-w8", "fov-static-w8", "fov-move-bounce", "fov-combo", "f8-move", "f8-static", "f8-dense", "f9-move", "f9-static", "f9-dense", "s11-lw", "f9-lw", "s11-lw-static", "f9-lw-static", "f9-local", "f9-local-static", "f9-fixed", "f9-fixed-static", "f9-hybrid", "f9-hybrid-static", "sparc-12", "s12-cand", "s12-cand-static", "s12-local", "s12-local-static", "s9-static", "s11-static", *WIRING, *LEARNING, *BOTTLENECKS, *SPEED, *EDGES, *SPEED7)
 # how each spiking model is run (sparc.run --dataset plus these)
 # the standard spiking net: textbook neurons, every connection, no space or physics
 SNN = ["--neuron", "spiking", "--density", "1", "--falloff", "0", "--motion", "random", "--speed", "0",
@@ -310,6 +312,8 @@ SPARC_FLAGS.update({k: [*SPARC_FLAGS[v], "--wiring-rate", "0.1"] for k, v in
 SPARC_FLAGS.update({k: [*SPARC_FLAGS[v], "--fixed-input"] for k, v in
                     (("s12-cand", "f9-fixed"), ("s12-cand-static", "f9-fixed-static"))})  # movement dictates learning
 SPARC_FLAGS["sparc-12"] = SPARC_FLAGS["s12-cand"]  # SPARC-dev-12 (owner, 2026-11-03)
+SPARC_FLAGS.update({k: [*SPARC_FLAGS[v], "--local-learning", "--shortcut"] for k, v in
+                    (("s12-local", "s12-cand"), ("s12-local-static", "s12-cand-static"))})  # no backpropagation
 
 class RowGRU(nn.Module):
     """A GRU that reads the 28 x 28 image one row (28 pixels) per step and answers from its last state."""

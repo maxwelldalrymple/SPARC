@@ -1,3 +1,4 @@
+import os
 """The neural-network maths on the physical network: forward prop in ticks, backprop, gradient descent.
 
 Signals travel one connection per tick, so any connection direction works and loops (from
@@ -187,6 +188,30 @@ class Trainer:
         v_hat = st["v"] / (1 - b2 ** self.steps)
         return self.lr * m_hat / (v_hat.sqrt() + self.eps)
 
+    def _alignment(self, x, labels):
+        """Print how well the local rule's layer-1 / layer-2 position signal lines up with the exact gradient."""
+        net, m = self.model.net, self.model
+        grads = []
+        for exact in (True, False):
+            net.positions = net.positions.detach().requires_grad_(True)
+            if exact:
+                task_loss(self.loss_kind, m.forward(x), labels).backward()
+            else:
+                with torch.no_grad():
+                    lg = m.forward(x)
+                m.local_loss(x, lg, labels).backward()
+            grads.append(net.positions.grad[:, 1:].clone())
+            for p in self.model.parameters():
+                p.grad = None
+        rates = torch.from_numpy(m._count).float().mean(0) / m.ticks
+        out = []
+        for l in (0, 1):
+            sel = net.node_layer == l
+            cos = torch.nn.functional.cosine_similarity(grads[0][sel].flatten(), grads[1][sel].flatten(), dim=0)
+            out.append(f"layer {l + 1} {float(cos):+.2f}")
+        print(f"align step {self.steps}: " + ", ".join(out) + f", layer-1 rate {float(rates[net.node_layer == 0].mean()) * 1000:.0f} Hz",
+              flush=True)
+
     def step(self, x: torch.Tensor, labels: torch.Tensor) -> float:
         params = self.model.parameters()
         for p in params:
@@ -195,6 +220,8 @@ class Trainer:
         if getattr(self.model, "learn_positions", False):  # positions get a gradient but aren't stepped here:
             self.model.net.positions = self.model.net.positions.detach().requires_grad_(True)  # physics moves them
         local = getattr(self.model, "local_learning", False)
+        if local and os.environ.get("SPARC_ALIGN") and self.steps % 50 == 0:  # diagnostic: local vs exact signal
+            self._alignment(x, labels)
         if local:  # no backpropagation: look, then learn by the local rule (realistic.local_loss)
             with torch.no_grad():
                 logits = self.model.forward(x)

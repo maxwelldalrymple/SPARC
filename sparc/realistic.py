@@ -28,6 +28,7 @@ input weights and each neuron's base threshold.
 """
 
 import math
+import os
 
 import numpy as np
 import torch
@@ -339,6 +340,10 @@ class RealisticModel:
                 back = torch.zeros_like(need).index_add_(1, src[pick], need[:, dst[pick]] * e[pick])
                 here = layer == l
                 need[:, here] = back[:, here] * gate[:, here]
+                # sliding baseline (as in the BCM rule): homeostasis sets each neuron's average level, so learning
+                # follows only its deviations from it; without this the fields drift toward wherever input is
+                # biggest (the image's busy centre) and the network decays
+                need[:, here] -= need[:, here].mean(dim=0, keepdim=True)
         z = torch.zeros_like(rates).index_add(1, dst, rates[:, src] * eff)  # each receiver's input from senders
         w_in = self.w_in * self.fields() if self.receptive > 0 else self.w_in
         z_first = x.float() @ w_in.float()  # first layer: input from its receptive field (fields move and resize)

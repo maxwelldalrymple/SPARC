@@ -92,6 +92,9 @@ def main() -> None:
     parser.add_argument("--push", type=float, default=1.0,
                         help="learned movement: how hard the error pushes nodes, times the starting weight pulls (1 = "
                              "as strong as them, the default)")
+    parser.add_argument("--push-smooth", type=float, default=0.0,
+                        help="learned movement follows a running average of the signal (this much of the old kept each "
+                             "step, e.g. 0.9), as growth cones average a noisy gradient before turning; 0 = off")
     parser.add_argument("--move-layers", help="learned movement only for these layers, e.g. 0 or 0,1 (default: all)")
     parser.add_argument("--move-until", type=float, default=1.0,
                         help="learned movement only during this first share of training (neurons migrate early, then "
@@ -290,7 +293,8 @@ def main() -> None:
                and not args.local_wiring and not args.fixed_wiring
                and args.wiring_rate == 1.0 and not args.fixed_input
                and not args.local_learning and not args.shortcut and not args.push_fades
-               and args.move_until == 1.0 and args.move_layers is None)
+               and args.move_until == 1.0 and args.move_layers is None
+               and args.push_smooth == 0)
     # SPARC-dev-9 trained until it stops improving (--final) is SPARC-dev-10 (owner, 2026-11-03: back to dev names)
     # SPARC-dev-12 (owner, 2026-11-03: "I want the movement to dictate the learning"): 81 receptive fields with learned
     # widths, layer 1 -> 2 wiring set only by distance (local, 8 px, not learned), input weights not learned: weights
@@ -378,6 +382,7 @@ def main() -> None:
     base_force = getattr(motion, "force_scale", None)
     push_size = None  # learned movement: the error's push is scaled to the size of the starting weight pulls
     push_mean = None  # --push-fades: the signal's size at the first step
+    push_avg = None  # --push-smooth: the running average of the learning signal
 
     def steer_motion():
         nonlocal push_size, push_mean
@@ -387,6 +392,11 @@ def main() -> None:
         motion.force_scale = base_force * scale
         if args.move == "learned" and getattr(trainer, "position_grad", None) is not None:
             g = trainer.position_grad.double().numpy()
+            if args.push_smooth > 0:  # growth cones average the gradient over time before they turn
+                nonlocal push_avg
+                push_avg = g if push_avg is None or push_avg.shape != g.shape else \
+                    args.push_smooth * push_avg + (1 - args.push_smooth) * g
+                g = push_avg
             if push_size is None:
                 motion.pull_scale = 1.0
                 push_size = float(np.linalg.norm(motion._forces(), axis=1).mean())

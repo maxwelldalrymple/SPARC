@@ -788,3 +788,13 @@ A third fewer ticks buys only 1.14x (expected ~1.3x from the profile): the per-s
   (only layer 1) peaks at 76% and decays to 61%. Moving receptive fields under the local signal makes the network
   worse over time; the open question is why the local layer-1 signal (0.88 aligned at the start) goes wrong later.
 - Owner (same day): add ion channels (sodium, potassium: Hodgkin-Huxley).
+
+## 2026-11-04: layer-1 decay fixed: sliding baseline for the need (BCM-like)
+- Tracking (SPARC_ALIGN=1 prints it): the layer-1 position signal stays +0.4..+0.8 aligned with the exact gradient
+  all through training, so the direction isn't lost. Backprop + shortcut + moving fields is fine (88.9%), so the
+  shortcut isn't the cause. Time-averaging the push (--push-smooth 0.9 / 0.99) is worse (60.8 / 57.4): a steady bias,
+  not noise.
+- The bias: the local need carried each neuron's average as well as its deviations, so the fields drifted toward
+  wherever input is biggest. Centring each neuron's need on its batch average (homeostasis owns the average, learning
+  follows deviations, as in the BCM rule) fixes it: MNIST seed 1 moving 86.15%, frozen 83.9% (+2.25), no decay.
+  Now always on in --local-learning. Five-set test (s12-local vs s12-local-static) running.
