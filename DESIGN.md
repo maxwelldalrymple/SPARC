@@ -659,3 +659,11 @@ A third fewer ticks buys only 1.14x (expected ~1.3x from the profile): the per-s
 - Reading: with 121 overlapping fields an even fixed grid already covers the image; moving them can only rearrange
   coverage, and the weights adapt to any placement. Position will only pay where placement is scarce (fewer fields
   than the image needs, like a fovea) or where it decides who connects to whom deeper in the network.
+
+## 2026-11-03: fovea test: 36 receptive fields (6x6 first layer), moving vs frozen, 5 sets x 5 seeds
+- fov-move (push 64, retina) vs fov-static, per seed: MNIST +1.3 (better on 5/5), Fashion +0.4 (4/5, 1 tie),
+  KMNIST +1.7 (5/5), Organ A -0.2 (level), CIFAR +1.0 (3/5). Averages 75.64 vs 74.80.
+- FIRST TIME MOVEMENT BEATS FROZEN: when fields are scarce, they gather where the information is (seed 1 MNIST:
+  centre-heavy, empty corners thinned), like a fovea. Organ A (information spread out) gains nothing.
+- Reference: the same 36 neurons each seeing every pixel (dev-9, 6x6) 79.54: fields still cost ~4 points vs a
+  whole-image view. Next: close that gap while keeping the movement gain (wider fields, or more of them).
