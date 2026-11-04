@@ -34,7 +34,7 @@ V_T = -56.2  # mV: shifts the sodium / potassium rate curves (sets the firing th
 TAU_MAX = 608.0  # ms: the M current's slowest time constant
 DT = 0.025  # ms per integration step
 SPIKE_AT = -20.0  # mV: a spike is counted when V rises through this
-INPUT_GAIN = 0.5  # uA/cm^2 per unit of the model's input current (calibrated: ~20 Hz under homeostasis)
+INPUT_GAIN = 8.0  # uA/cm^2 per unit of input current (calibrated 2026-11-04: the image, not the bias, drives firing)
 V_START = -70.0
 SUBTHRESHOLD_CAP = -40.0  # mV: the gate's voltage average counts the spike itself as this (just past threshold)
 

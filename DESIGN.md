@@ -826,3 +826,8 @@ A third fewer ticks buys only 1.14x (expected ~1.3x from the profile): the per-s
   the channel network is bias-dominated and the image only nudges it (INPUT_GAIN 0.5 is likely too low). Moving fields
   travel only ~4.5 px with no crowding, but some moved layer-1 neurons get overdriven (bias pushed down to ~0, vs
   >= 1.42 frozen). Next candidate: calibrate INPUT_GAIN so the image, not the bias, drives firing.
+- Input gain calibrated (homeostasis only, then a linear readout on each layer's firing): gain 0.5 still silent after
+  60 steps (10%), 2: layer 1 68.9%, 8: layer 1 72.0% (integrate-and-fire 73.4%) with biases settling near 0, so the
+  image drives firing. INPUT_GAIN = 8.
+- MNIST seed 1, 9 epochs, gain 8: moving 83.3%, frozen 84.3% (gain 0.5: 72.4 / 81.5). Frozen now matches
+  integrate-and-fire (83.9); moving is close to level but not ahead yet (integrate-and-fire dev-13: 86.15 moving).
