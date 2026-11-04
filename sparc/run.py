@@ -105,6 +105,14 @@ def main() -> None:
     parser.add_argument("--move-until", type=float, default=1.0,
                         help="learned movement only during this first share of training (neurons migrate early, then "
                              "settle, as in development); 1 = all of it")
+    parser.add_argument("--cycles", type=float, default=0.0,
+                        help="learned movement in cycles: move for this many epochs, then hold still (locked) for as "
+                             "many, and repeat (development's move-then-settle, done again and again); 0 = off")
+    parser.add_argument("--cycle-shrink", type=float, default=1.0,
+                        help="with --cycles: each move phase's push is this share of the last one's (0.5 = halves)")
+    parser.add_argument("--cycle-freeze-weights", action="store_true",
+                        help="with --cycles: the weights don't learn during move phases, so moving and learning take "
+                             "turns (each has a still target while it adjusts)")
     parser.add_argument("--push-fades", action="store_true",
                         help="learned movement: scale the push once at the start instead of every step, so it fades as "
                              "the learning signal shrinks and neurons settle")
@@ -449,6 +457,10 @@ def main() -> None:
     push_mean = None  # --push-fades: the signal's size at the first step
     push_avg = None  # --push-smooth: the running average of the learning signal
 
+    def cycle_phase():
+        """Which phase of --cycles this step is in: 0 move, 1 lock, 2 move, ..."""
+        return int(steps / max(steps_per_epoch, 1) / args.cycles)
+
     def steer_motion():
         nonlocal push_size, push_mean
         if args.motion != "dynamics" or not trainer:
@@ -478,6 +490,12 @@ def main() -> None:
                 motion.external[~keep] = 0.0
             if args.move_until < 1 and steps / max(total_steps, 1) >= args.move_until:  # migration is over: they settle
                 motion.external = np.zeros_like(motion.external)
+            if args.cycles > 0:  # move, lock, move again: even phases move (smaller each cycle), odd phases hold still
+                phase = cycle_phase()
+                if phase % 2:
+                    motion.external = np.zeros_like(motion.external)
+                else:
+                    motion.external = motion.external * args.cycle_shrink ** (phase // 2)
             if args.tiling > 0:
                 first = trainer.model.first.numpy()
                 push = float(np.linalg.norm(motion.external[first], axis=1).mean())
@@ -758,6 +776,11 @@ def main() -> None:
         # the viewer's per-ms traces only on steps that become a saved frame (the same test as below)
         saved = (steps + 1) % record_every == 0 or steps + 1 == total_steps or (
             args.dataset and (steps + 1) % steps_per_epoch == 0)
+        if trainer and args.cycles > 0 and args.cycle_freeze_weights:  # move phases: the weights wait their turn
+            if cycle_phase() % 2 == 0:
+                trainer.lr = 0.0
+            elif args.lr_decay != "cosine":
+                trainer.lr = args.lr
         if trainer:
             trainer.model.trace = saved
             p = learn(rows, update=True)  # learn with the current positions, then move

@@ -47,13 +47,17 @@ def wrap(owner, name, label):
 def main() -> None:
     import torch
 
-    from . import dynamics, fastspike, model, plasticity, realistic, recorder, run
+    from . import dynamics, fastspike, ionchannels, model, plasticity, realistic, recorder, run
     stages = [
         (model.Trainer, "step", "learning step (all of it)"),
         (realistic.RealisticModel, "forward", "  forward: whole"),
         (realistic.RealisticModel, "effective_weights", "    connection strengths (distance falloff)"),
         (realistic, "conduction_delays", "    conduction delays"),
         (fastspike, "_forward", "    compiled ticks forward"),
+        (realistic.RealisticModel, "_channel_forward", "    ion-channel forward (all of it)"),
+        (fastspike, "by_source", "      sort connections by sender"),
+        (ionchannels, "forward_hh", "      compiled ion-channel ticks"),
+        (realistic.RealisticModel, "local_loss", "  local learning signal"),
         (model, "task_loss", "  loss"),
         (model, "activity_penalty", "  keep-alive rule"),
         (torch.Tensor, "backward", "  backward: whole"),
