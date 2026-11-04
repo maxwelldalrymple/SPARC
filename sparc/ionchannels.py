@@ -47,6 +47,10 @@ NMDA_RATIO = 0.1  # NMDA conductance per AMPA (its 100 ms decay makes up the res
 # short-term plasticity (Tsodyks & Markram 1997; Markram et al. 1998): use U, recovery and facilitation (ms)
 U_E, TAU_REC_E = 0.5, 800.0  # excitatory: depressing
 U_I, TAU_REC_I, TAU_FAC_I = 0.03, 100.0, 1000.0  # inhibitory: facilitating
+# dendrites: two-compartment coupling (Pinsky & Rinzel 1994): conductance (mS/cm^2) and the soma's share of the area
+G_C, P_SOMA = 2.1, 0.5
+G_GAP = 0.05  # mS/cm^2 per gap junction (electrical synapse between nearby interneurons)
+GAP_REACH = 150.0  # space units: interneurons closer than this are coupled
 SUBTHRESHOLD_CAP = -40.0  # mV: the gate's voltage average counts the spike itself as this (just past threshold)
 
 
@@ -101,14 +105,17 @@ def _mg_block(v):
 @numba.njit(parallel=True, fastmath=False, cache=True)
 def forward_hh(drive, ptr, o_dst, o_delay, o_eff, max_delay, is_out, n_out, ticks, voltage_scale, mem_decay,
                syn_decay, v_rest, gap, level_ref, input_gain, inhibitory, fast_spiking, conductance, stp, release_p,
-               noise_sd):
+               noise_sd, dendrites, gj_ptr, gj_nbr, g_gap):
     """One look at the images with ion-channel neurons; returns what the integrate-and-fire engine returns
     (spikes, xs, out, count, charge, shown). Answer neurons (is_out >= 0) integrate passively, never fire.
     inhibitory (N bools): the neuron's synapses are GABA-A (with conductance) and facilitate (with stp);
     fast_spiking: inhibitory neurons are fast-spiking interneurons (FS channels, no M current); conductance: AMPA,
     NMDA (Mg-blocked) and GABA-A conductances instead of injected current; stp: Tsodyks-Markram short-term depression
     (excitatory) / facilitation (inhibitory); release_p: each delivery succeeds with this probability; noise_sd:
-    membrane noise, mV per sqrt(ms) (Langevin)."""
+    membrane noise, mV per sqrt(ms) (Langevin); dendrites: two compartments (Pinsky & Rinzel 1994): input and synapses
+    land on a passive dendrite coupled to the soma (G_C, soma share P_SOMA), the channels sit on the soma; gj_ptr /
+    gj_nbr (CSR) and g_gap: gap junctions, I = g_gap (V_other - V), from the other cell's voltage at the last tick's
+    end (a 1 ms lag: the cells are stepped one after another)."""
     B, N = drive.shape
     R = max_delay + 1
     steps = int(round(1.0 / DT))
@@ -137,6 +144,8 @@ def forward_hh(drive, ptr, o_dst, o_delay, o_eff, max_delay, is_out, n_out, tick
         h = np.full(N, h0)
         n = np.full(N, n0)
         p = np.full(N, p0)
+        vd = np.full(N, V_START)  # dendrite voltage (with dendrites)
+        v_prev = np.full(N, V_START)  # last tick's soma voltages (gap junctions)
         i = np.zeros(N)  # current-based synapses (and the answer neurons)
         ga = np.zeros(N)  # AMPA, NMDA, GABA-A conductances, mS/cm^2
         gn = np.zeros(N)
@@ -166,8 +175,12 @@ def forward_hh(drive, ptr, o_dst, o_delay, o_eff, max_delay, is_out, n_out, tick
                         shown[t, k] = v[k]
                     continue
                 current = input_gain * ((0.0 if conductance else i[k]) + drive[b, k])  # uA/cm^2, held over the tick
+                i_gap = 0.0
+                for e in range(gj_ptr[k], gj_ptr[k + 1]):
+                    i_gap += g_gap * (v_prev[gj_nbr[e]] - v_prev[k])
                 fired = False
                 vk, mk, hk, nk, pk = v[k], m[k], h[k], n[k], p[k]
+                vdk = vd[k]
                 v_sum = 0.0
                 for _ in range(steps):
                     am, bm, ah, bh, an, bn, p_inf, tau_p = _rates(vk)
@@ -177,9 +190,18 @@ def forward_hh(drive, ptr, o_dst, o_delay, o_eff, max_delay, is_out, n_out, tick
                     pk = p_inf + (pk - p_inf) * np.exp(-DT / tau_p)
                     i_ion = (g_na[k] * mk * mk * mk * hk * (vk - E_NA) + g_kd[k] * nk * nk * nk * nk * (vk - E_K)
                              + g_m[k] * pk * (vk - E_K) + g_l[k] * (vk - E_L))
-                    if conductance:
-                        i_ion += ga[k] * (vk - E_AMPA) + gn[k] * _mg_block(vk) * (vk - E_NMDA) + gg[k] * (vk - E_GABA)
-                    v_new = vk + DT * (current - i_ion) / C_M
+                    if dendrites:  # synapses and input on the dendrite; the soma hears it through the coupling
+                        i_d = G_L * (vdk - E_L) + G_C * (vdk - vk) / (1.0 - P_SOMA)
+                        if conductance:
+                            i_d += ga[k] * (vdk - E_AMPA) + gn[k] * _mg_block(vdk) * (vdk - E_NMDA) + gg[k] * (vdk - E_GABA)
+                        vd_new = vdk + DT * (current - i_d) / C_M
+                        i_ion += G_C * (vk - vdk) / P_SOMA
+                        v_new = vk + DT * (i_gap - i_ion) / C_M
+                        vdk = vd_new
+                    else:
+                        if conductance:
+                            i_ion += ga[k] * (vk - E_AMPA) + gn[k] * _mg_block(vk) * (vk - E_NMDA) + gg[k] * (vk - E_GABA)
+                        v_new = vk + DT * (current + i_gap - i_ion) / C_M
                     if noise_step > 0:
                         v_new += noise_step * np.random.standard_normal()
                     if vk < SPIKE_AT <= v_new:
@@ -187,6 +209,7 @@ def forward_hh(drive, ptr, o_dst, o_delay, o_eff, max_delay, is_out, n_out, tick
                     vk = v_new
                     v_sum += vk if vk < SUBTHRESHOLD_CAP else SUBTHRESHOLD_CAP
                 v[k], m[k], h[k], n[k], p[k] = vk, mk, hk, nk, pk
+                vd[k] = vdk
                 s = 1.0 if fired else 0.0
                 spikes[b, t, k] = s
                 count[b, k] += s
@@ -225,6 +248,7 @@ def forward_hh(drive, ptr, o_dst, o_delay, o_eff, max_delay, is_out, n_out, tick
                                 ring_i[(t + o_delay[e]) % R, o_dst[e]] -= w
                         else:
                             ring[(t + o_delay[e]) % R, o_dst[e]] += w
+            v_prev[:] = v
             ring[slot, :] = 0
             ring_e[slot, :] = 0
             ring_i[slot, :] = 0

@@ -55,6 +55,12 @@ def parse_xyz(text: str) -> tuple[float, float, float]:
 
 
 QUICK_CHECK = 500  # held-out images used by the checks between epoch ends
+# tissue (2026-11-04): diffusing growth factor, blood supply, astrocytes
+GRID = 12  # growth-factor grid cells per side of the box
+DIFFUSION_SUBSTEPS = 4  # diffusion updates per training step
+FIELD_DECAY = 0.02  # share of the growth factor broken down per update
+VESSEL_REACH = 250.0  # space units: how far a vessel feeds (Gaussian)
+ASTRO_DOMAINS = 4  # astrocyte domains per side of the box (each a glial cell territory)
 
 def save_model(path: str, net, model, args, held_out=None) -> None:
     """The trained network's whole internal state (its tensors, cloned) plus every setting it ran with."""
@@ -124,6 +130,32 @@ def main() -> None:
                         help="ion channels: each synaptic release succeeds with this probability (real synapses ~0.1-0.9)")
     parser.add_argument("--noise", type=float, default=0.0,
                         help="ion channels: membrane noise, mV per sqrt(ms) (channel and background-synapse noise)")
+    parser.add_argument("--dendrites", action="store_true",
+                        help="ion channels: two compartments (Pinsky-Rinzel): input and synapses land on a dendrite")
+    parser.add_argument("--gap-junctions", action="store_true",
+                        help="ion channels: nearby inhibitory neurons are electrically coupled")
+    parser.add_argument("--myelination", action="store_true",
+                        help="connections that carry spikes grow myelin and conduct faster (up to 10x)")
+    parser.add_argument("--energy-budget", type=float, default=0.0,
+                        help="ATP per image the network may spend; above it every neuron aims to fire less (0 = none)")
+    parser.add_argument("--turnover", type=float, default=0.0,
+                        help="neuron death and birth: each epoch this share of hidden neurons with the least trophic "
+                             "support die and are reborn beside the best-supported ones (0 = none)")
+    parser.add_argument("--max-synapses", type=int, default=0,
+                        help="wiring budget: each neuron keeps at most this many outgoing connections, the strongest "
+                             "(0 = no budget)")
+    parser.add_argument("--centre-surround", action="store_true",
+                        help="retina: the image passes through centre-surround (difference of Gaussians) cells first")
+    parser.add_argument("--diffusion", type=float, default=0.0,
+                        help="a diffusing growth-factor field: needy neurons release it, it spreads and decays through "
+                             "a 3D grid, active neurons climb it (this strength x the learned push; 0 = off)")
+    parser.add_argument("--blood-vessels", type=int, default=0,
+                        help="this many vessels feed the tissue: neurons far from them aim to fire less (0 = uniform)")
+    parser.add_argument("--astrocytes", action="store_true",
+                        help="glial domains tile the space; a domain firing above target damps its neurons")
+    parser.add_argument("--sleep", type=float, default=0.0,
+                        help="after each epoch, sleep scales learned synapses down by this share (synaptic homeostasis; "
+                             "e.g. 0.1; 0 = no sleep)")
     parser.add_argument("--shortcut", action="store_true",
                         help="the answer neurons also hear every first-layer neuron directly (shortcut connections)")
     parser.add_argument("--local-learning", action="store_true",
@@ -348,7 +380,12 @@ def main() -> None:
                                        ion_channels=args.ion_channels,
                                        channel_options={"interneurons": args.interneurons,
                                                         "conductance": args.conductance_synapses, "stp": args.stp,
-                                                        "release_p": args.release_p, "noise": args.noise},
+                                                        "release_p": args.release_p, "noise": args.noise,
+                                                        "dendrites": args.dendrites,
+                                                        "gap_junctions": args.gap_junctions,
+                                                        "myelination": args.myelination,
+                                                        "energy_budget": args.energy_budget,
+                                                        "centre_surround": args.centre_surround},
                                        falloff_scale=args.falloff or None, seed=args.seed, dale=not args.no_dale)
             elif args.neuron == "spiking":
                 model = SpikingModel(net, ticks=args.ticks or SPIKE_TICKS, falloff_scale=args.falloff or None,
@@ -466,6 +503,89 @@ def main() -> None:
             motion.pos[retina_first, 1:] = held
             net.positions = torch.from_numpy(motion.pos.astype(np.float32))
             motion.net.positions = net.positions
+
+    support = np.zeros(net.num_nodes)  # --turnover: each neuron's trophic support
+    vessel_gen = np.random.default_rng(args.seed + 11)
+    vessels = vessel_gen.uniform(0, 1, (args.blood_vessels, 3)) * np.array(net.space.bounds)
+    field = np.zeros((GRID, GRID, GRID))  # --diffusion: growth-factor concentration
+    cell = np.array(net.space.bounds, dtype=float) / GRID
+
+    def tissue_step():
+        """Blood supply, astrocytes and the diffusing growth factor, once per step (after learning)."""
+        m = trainer.model
+        pos = motion.pos if args.motion == "dynamics" else net.positions.detach().numpy()
+        scale = np.ones(net.num_nodes)
+        if args.blood_vessels:  # supply falls off with distance to the nearest vessels (Gaussian, VESSEL_REACH)
+            d2 = ((pos[:, None, :] - vessels[None]) ** 2).sum(axis=2)
+            supply = np.exp(-d2 / (2 * VESSEL_REACH ** 2)).sum(axis=1)
+            scale *= 0.5 + supply / max(supply.mean(), 1e-9) * 0.5
+        if args.astrocytes and getattr(m, "_count", None) is not None:  # each domain damps its neurons when too active
+            rate = m._count.mean(axis=0) / m.ticks
+            dom = np.floor(pos / (np.array(net.space.bounds) / ASTRO_DOMAINS)).astype(int).clip(0, ASTRO_DOMAINS - 1)
+            key = dom[:, 0] * ASTRO_DOMAINS ** 2 + dom[:, 1] * ASTRO_DOMAINS + dom[:, 2]
+            hidden = ~net.pinned.numpy()
+            for d in np.unique(key[hidden]):
+                inside = hidden & (key == d)
+                over = rate[inside].mean() / getattr(m, "target_rate", realistic.TARGET_RATE)
+                if over > 1:
+                    scale[inside] /= over
+        m.target_scale = torch.from_numpy(scale).float()
+        if args.diffusion and getattr(trainer, "node_error", None) is not None and args.motion == "dynamics":
+            idx = np.floor(pos / cell).astype(int).clip(0, GRID - 1)
+            release = (trainer.node_error.numpy() * activity(m).detach().numpy())
+            release[net.pinned.numpy()] = 0.0
+            np.add.at(field, (idx[:, 0], idx[:, 1], idx[:, 2]), release)
+            for _ in range(DIFFUSION_SUBSTEPS):  # explicit diffusion (stable: D dt / dx^2 = 0.1 < 1/6) and decay
+                lap = (np.roll(field, 1, 0) + np.roll(field, -1, 0) + np.roll(field, 1, 1) + np.roll(field, -1, 1)
+                       + np.roll(field, 1, 2) + np.roll(field, -1, 2) - 6 * field)
+                field[:] = field + 0.1 * lap - FIELD_DECAY * field
+            grad = np.stack(np.gradient(field), axis=-1)[idx[:, 0], idx[:, 1], idx[:, 2]]
+            norm = np.linalg.norm(grad, axis=1).mean() or 1.0
+            act = activity(m).detach().numpy()[:, None]
+            push = grad / norm * act / max(act.mean(), 1e-9) * (push_size or 1.0) * args.diffusion
+            push[net.pinned.numpy()] = 0.0
+            base = motion.external if getattr(motion, "external", None) is not None else 0.0
+            motion.external = base + push
+
+    def keep_budget():
+        """Wiring budget: each neuron keeps only its --max-synapses strongest outgoing connections."""
+        with torch.no_grad():
+            strength = trainer.model.effective_weights().abs().numpy()
+        src = net.edge_src.numpy()
+        keep = np.ones(len(src), dtype=bool)
+        order = np.lexsort((-strength, src))  # by sender, strongest first
+        rank = np.empty(len(src), dtype=np.int64)
+        starts = np.searchsorted(src[order], src[order], side="left")
+        rank[order] = np.arange(len(src)) - starts
+        keep[rank >= args.max_synapses] = False
+        if not keep.all():
+            net.remove_edges(torch.from_numpy(keep))
+
+    def turnover():
+        """Neuron death and birth: in each hidden layer the --turnover share with the least trophic support die and
+        are reborn beside the best-supported neuron of their layer (fresh bias, field and outgoing weights)."""
+        gen = np.random.default_rng(args.seed + steps)
+        layer = net.node_layer.numpy()
+        for l in range(int(layer.max())):
+            cells = np.flatnonzero((layer == l) & ~net.pinned.numpy())
+            die = max(1, int(round(args.turnover * len(cells))))
+            order = cells[np.argsort(support[cells])]
+            best = order[-1]
+            for k in order[:die]:
+                motion.pos[k] = motion.pos[best] + gen.normal(0, 30.0, 3)
+                motion.pos[k] = np.clip(motion.pos[k], 0, motion.bounds)
+                motion.vel[k] = 0.0
+                support[k] = support[best] * 0.5
+                net.biases = net.biases.detach().clone()
+                net.biases[k] = 0.0
+                if hasattr(trainer.model, "log_width") and l == 0:
+                    trainer.model.log_width = trainer.model.log_width.detach().clone()
+                    trainer.model.log_width[int(np.flatnonzero(cells == k)[0])] = 0.0
+                out = net.edge_src == k
+                w = net.weights.detach().clone()
+                w[out] = torch.from_numpy(gen.uniform(-0.05, 0.05, int(out.sum()))).float()
+                net.weights = w
+        net.positions = torch.from_numpy(motion.pos.astype(np.float32))
 
     def crowding(pos):
         """(n, 2): each first-layer neuron's push away from its neighbours along y and z, stronger the closer they are
@@ -642,7 +762,14 @@ def main() -> None:
                           progress=steps / max(total_steps, 1))
             grown_now += rewiring.grown
             pruned_now += rewiring.pruned
+        if args.max_synapses and trainer:
+            keep_budget()
+        if args.turnover and trainer and getattr(trainer, "node_error", None) is not None:
+            support_now = trainer.node_error.numpy() * activity(trainer.model).detach().numpy()
+            support[:] = 0.98 * support + 0.02 * support_now  # trophic support: running average of need x activity
         steer_motion()
+        if trainer and (args.blood_vessels or args.astrocytes or args.diffusion):
+            tissue_step()
         motion.step()
         if args.retina and args.motion == "dynamics":
             keep_on_retina()
@@ -652,6 +779,10 @@ def main() -> None:
         if record_every > 1:
             collect_collisions((steps - 1) % record_every)
         epoch_end = args.dataset and steps % steps_per_epoch == 0
+        if epoch_end and args.turnover and trainer and args.motion == "dynamics":
+            turnover()
+        if epoch_end and args.sleep and trainer:  # sleep: learned synapses scaled down (Tononi & Cirelli 2006)
+            net.weights = net.weights.detach() * (1.0 - args.sleep)
         if steps % record_every == 0 or steps == total_steps or epoch_end:  # each epoch's end is always a frame
             grown.append(grown_now)
             pruned.append(pruned_now)

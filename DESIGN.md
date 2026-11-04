@@ -842,3 +842,15 @@ A third fewer ticks buys only 1.14x (expected ~1.3x from the profile): the per-s
   vesicle release succeeds with this probability), --noise (Langevin membrane noise, mV/sqrt(ms)), and realistic
   conduction speed via --conduction-speed 300 (space units per ms).
 - All on, 1 epoch MNIST: 56%, ~1,570 synaptic events per image. Each alone + all combined, 9 epochs, running.
+- Batch 2 (structure): --dendrites (two compartments, Pinsky & Rinzel 1994: G_C 2.1 mS/cm^2, soma share 0.5; input
+  and synapses on the dendrite), --gap-junctions (inhibitory neurons within 150 units, 0.05 mS/cm^2 each, from the
+  other cell's last-tick voltage: a 1 ms lag), --myelination (per-connection speed x up to 10, grown by sender
+  firing), --energy-budget (ATP per image: 3.84e8 per spike, 1.64e5 per vesicle, Attwell & Laughlin 2001; above it
+  the homeostatic target rate drops), --turnover (each epoch the least-supported share of each hidden layer die and
+  are reborn beside the best-supported neuron), --max-synapses (wiring budget: strongest outgoing kept), recurrence via
+  --lateral. All on, 1 epoch MNIST: 62%.
+- Batch 3 (tissue): --centre-surround (difference-of-Gaussians retina, sigma 1 / 2 px), --diffusion (12^3 growth-factor
+  grid: needy, active neurons release; explicit diffusion + decay; active neurons climb the gradient), --blood-vessels
+  (supply ~ Gaussian distance to vessels sets each neuron's target rate), --astrocytes (4^3 glial domains damp
+  over-active domains), --sleep (learned synapses scaled down after each epoch; Tononi & Cirelli 2006). Continuous
+  learning = --batch 1 (too slow to test with ion channels). All on, 1 epoch: 75%.

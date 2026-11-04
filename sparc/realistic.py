@@ -55,6 +55,10 @@ DRIVE_GAIN = 150.0  # steady mV above rest per unit of constant drive (bias, ima
 INHIBITORY_FRACTION = 0.2
 TARGET_RATE = 0.02  # local learning's homeostasis: spikes per ms each neuron settles toward (20 Hz)
 SILENT = 1000.0  # local learning: the answer neurons' threshold (never reached: they integrate, never fire)
+MYELIN_RATE = 0.05  # myelin added per step per spike/ms of the sender (activity-dependent myelination)
+MYELIN_MAX = 10.0  # fully myelinated: 10x the bare speed
+ATP_SPIKE = 3.84e8  # ATP per action potential (Attwell & Laughlin 2001)
+ATP_SYNAPSE = 1.64e5  # ATP per vesicle released: receptor currents + recycling (Attwell & Laughlin 2001)
 HOMEOSTASIS = 0.5  # bias change per step per spike/ms off target (a unit of bias is about 60 mV of drive at gain 0.4)
 VOLTAGE_SCALE = 5.0  # voltage readout: average charge (0 = rest, 1 = threshold) x this = the answer's score
 
@@ -62,6 +66,19 @@ MEM_DECAY = math.exp(-1 / TAU_MEM)
 SYN_DECAY = math.exp(-1 / TAU_SYN)
 ADAPT_DECAY = math.exp(-1 / TAU_ADAPT)
 GAP = THRESHOLD - V_REST  # 15 mV: the surrogate gradient's unit
+
+
+def centre_surround(x: torch.Tensor) -> torch.Tensor:
+    """Retinal ganglion cells: each pixel becomes centre minus surround, a difference of Gaussians (sigma 1 and 2
+    pixels, equal volume), so edges and spots stand out and flat areas fade (Rodieck 1965; Enroth-Cugell & Robson
+    1966)."""
+    side = int(round(math.sqrt(x.shape[1])))
+    r = torch.arange(-4, 5, dtype=torch.float32)
+    d2 = r[:, None] ** 2 + r[None, :] ** 2
+    kernel = torch.exp(-d2 / 2) / (2 * math.pi) - torch.exp(-d2 / 8) / (8 * math.pi)
+    img = x.reshape(-1, 1, side, side).float()
+    out = torch.nn.functional.conv2d(img, kernel[None, None], padding=4)
+    return (out.reshape(x.shape[0], -1) * 4.0).to(x.dtype)  # x4: the same overall contrast as the raw image
 
 
 def conduction_delays(net: Network, speed: float = CONDUCTION_SPEED) -> torch.Tensor:
@@ -249,10 +266,16 @@ class RealisticModel:
         dtype = x.dtype
         drive = torch.zeros(batch, n, dtype=dtype)
         w_in = self.w_in * self.fields() if self.receptive > 0 else self.w_in
+        if self.channel_options.get("centre_surround", False):
+            x = centre_surround(x)
         drive[:, self.first] = x @ w_in.to(dtype)
         drive = (drive + net.biases.to(dtype)) * DRIVE_GAIN * self.gain * (1 - MEM_DECAY)  # mV per ms
         eff = (self.effective_weights() * SYN_GAIN * self.gain).to(dtype)
         delay = conduction_delays(net, self.conduction_speed)
+        if self.channel_options.get("myelination", False):  # well-used connections conduct faster
+            speed = self.conduction_speed * self._myelin()
+            length = (net.positions[net.edge_dst] - net.positions[net.edge_src]).norm(dim=1).detach()
+            delay = (1 + torch.round(length / speed)).long().clamp(1, MAX_DELAY)
         threshold = self.threshold.to(dtype)
         src, dst = net.edge_src, net.edge_dst
         if self.ion_channels:
@@ -308,6 +331,24 @@ class RealisticModel:
             return VOLTAGE_SCALE * torch.stack(out_charge).mean(dim=0)
         return spikes.sum(dim=0)[:, self.outputs]
 
+    def _gap_junctions(self):
+        """(ptr, neighbours, g) for gap junctions between inhibitory neurons closer than GAP_REACH (both ways), from
+        where they are now; nothing unless channel_options["gap_junctions"]."""
+        from . import ionchannels
+        n = self.net.num_nodes
+        if not self.channel_options.get("gap_junctions", False):
+            return np.zeros(n + 1, dtype=np.int64), np.zeros(0, dtype=np.int64), 0.0
+        cells = np.flatnonzero(((self.sign < 0) & ~self.net.pinned).numpy())
+        pos = self.net.positions.detach().numpy()[cells]
+        d = np.linalg.norm(pos[:, None] - pos[None], axis=2)
+        nbrs = [[] for _ in range(n)]
+        for a, b in zip(*np.nonzero((d < ionchannels.GAP_REACH) & (d > 0))):
+            nbrs[cells[a]].append(cells[b])
+        ptr = np.zeros(n + 1, dtype=np.int64)
+        ptr[1:] = np.cumsum([len(x) for x in nbrs])
+        flat = np.array([j for x in nbrs for j in x], dtype=np.int64)
+        return ptr, flat, ionchannels.G_GAP
+
     def _channel_forward(self, drive, eff, delay, src, dst):
         """One look with ion-channel neurons (sparc.ionchannels), no gradient: local learning reads the counts and
         voltages it leaves."""
@@ -325,7 +366,8 @@ class RealisticModel:
             VOLTAGE_SCALE, MEM_DECAY, SYN_DECAY, V_REST, GAP, THRESHOLD, ionchannels.INPUT_GAIN,
             (self.sign < 0).numpy(), self.channel_options.get("interneurons", False),
             self.channel_options.get("conductance", False), self.channel_options.get("stp", False),
-            float(self.channel_options.get("release_p", 1.0)), float(self.channel_options.get("noise", 0.0)))
+            float(self.channel_options.get("release_p", 1.0)), float(self.channel_options.get("noise", 0.0)),
+            self.channel_options.get("dendrites", False), *self._gap_junctions())
         self._count, self._xs, self._spikes_btn, self._last_spikes = count, xs, spikes, None
         self.rates = torch.from_numpy(count / self.ticks).float()
         self.last_charge = torch.from_numpy(charge).float()[:, None] if self.trace else None
@@ -394,11 +436,35 @@ class RealisticModel:
             [self.net.weights, self.net.biases, self.w_in, self.threshold]
         return [*params, self.log_width] if self.learn_width else params
 
+    def _myelin(self) -> torch.Tensor:
+        """(E,) each connection's myelin: its conduction speed x this, 1 (bare) .. MYELIN_MAX, by connection id."""
+        from .plasticity import ByUid
+        if not hasattr(self, "myelin"):
+            self.myelin = ByUid(1.0, np.float64)
+        return torch.from_numpy(self.myelin[self.net.uids().numpy()]).float()
+
+    def energy_per_image(self) -> float:
+        """ATP per image (Attwell & Laughlin 2001 scale): ATP_SPIKE per spike plus ATP_SYNAPSE per synaptic event."""
+        if getattr(self, "_count", None) is None:
+            return 0.0
+        fan_out = np.bincount(self.net.edge_src.numpy(), minlength=self.net.num_nodes)
+        spikes = self._count.mean(axis=0)
+        return float(ATP_SPIKE * spikes.sum() + ATP_SYNAPSE * (spikes * fan_out).sum())
+
     def after_step(self):
+        if self.channel_options.get("myelination", False) and getattr(self, "_count", None) is not None:
+            rate = self._count.mean(axis=0) / self.ticks  # oligodendrocytes wrap the axons that fire
+            uids = self.net.uids().numpy()
+            grown = self.myelin[uids] + MYELIN_RATE * rate[self.net.edge_src.numpy()]
+            self.myelin[uids] = np.minimum(grown, MYELIN_MAX)
+        budget = self.channel_options.get("energy_budget", 0.0)
+        if budget and self.local_learning:  # over the energy budget: every neuron aims to fire less
+            self.target_rate = TARGET_RATE * min(1.0, budget / max(self.energy_per_image(), 1.0))
         if self.local_learning and getattr(self, "_count", None) is not None:  # homeostasis: about 20 spikes a second
             # through each neuron's resting drive (its bias: intrinsic excitability), which has no floor to hit
             rate = torch.from_numpy(self._count.mean(axis=0)).float() / self.ticks
-            step = HOMEOSTASIS * (TARGET_RATE - rate)
+            target = getattr(self, "target_rate", TARGET_RATE) * getattr(self, "target_scale", 1.0)  # energy, blood
+            step = HOMEOSTASIS * (target - rate)
             step[self.outputs] = 0.0
             self.net.biases = self.net.biases.detach() + step
         self.threshold = self.threshold.detach().clamp(*THRESHOLD_RANGE)
