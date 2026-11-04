@@ -640,3 +640,12 @@ A third fewer ticks buys only 1.14x (expected ~1.3x from the profile): the per-s
 - Verdict: fails both tests. Movement still adds nothing (dev-11 vs its frozen -0.3), and 3-pixel fields cost 2.4.
   Not adopted as the default; --receptive stays as an option. Next: measure how far fields actually move, then
   try a stronger push and wider fields, one at a time.
+
+## 2026-11-03: dev-11 movement measured, then pushed harder (--push)
+- At the old push, first-layer neurons moved 0.8 pixels in 9 epochs (neighbours sit 2.5 apart): effectively frozen.
+  MNIST seed 1 by push: 1x 96.05, 4x 96.40, 16x 96.55, 64x 97.00 (6.7 px), 256x 96.95 (jitters). Picked 64x.
+- 5 sets x 5 seeds, push 64 vs dev-11 frozen: MNIST 96.9 vs 96.5 (better on 4 of 5 seeds), Fashion 87.4 vs 87.6,
+  KMNIST 92.4 vs 92.6, Organ A 86.6 vs 87.7 (worse on every seed), CIFAR 39.5 vs 41.5 (worse on 4 of 5). Avg 80.56 vs 81.18.
+- Reading: position now changes results (by up to 2 points), but the greedy push only helps where the useful
+  pixels sit together (centred digits). On spread-out images the fields likely crowd and leave parts unseen.
+  Next candidates: tiling (neurons of a layer keep their spacing, like retinal mosaics) and wider fields.

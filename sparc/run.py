@@ -89,6 +89,9 @@ def main() -> None:
                         help="dynamics: distance personal space reaches (shorter = no net outward push on a grid's edge)")
     parser.add_argument("--repulsion", type=float, default=DEFAULT_REPULSION,
                         help="dynamics: personal space - how hard every pair of nodes pushes apart (0 = off)")
+    parser.add_argument("--push", type=float, default=1.0,
+                        help="learned movement: how hard the error pushes nodes, times the starting weight pulls (1 = "
+                             "as strong as them, the default)")
     parser.add_argument("--receptive", type=float, default=0.0,
                         help="receptive fields (SPARC-dev-11): each first-layer neuron sees only the pixels near it, this "
                              "many pixels wide (Gaussian), the image lying on the left wall; 0 = every pixel (the default)")
@@ -325,7 +328,7 @@ def main() -> None:
                 push_size = float(np.linalg.norm(motion._forces(), axis=1).mean())
                 motion.pull_scale = args.pull_share  # 0 (the default): only the error and personal space move nodes
             mean = float(np.linalg.norm(g, axis=1).mean()) or 1.0
-            motion.external = -g / mean * push_size  # downhill on the loss, as strong as the old pulls on average
+            motion.external = -g / mean * push_size * args.push  # downhill on the loss (x --push the old pulls)
 
     if args.motion == "dynamics":
         recorder.meta["physics"] = {
