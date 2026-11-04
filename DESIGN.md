@@ -798,3 +798,6 @@ A third fewer ticks buys only 1.14x (expected ~1.3x from the profile): the per-s
   wherever input is biggest. Centring each neuron's need on its batch average (homeostasis owns the average, learning
   follows deviations, as in the BCM rule) fixes it: MNIST seed 1 moving 86.15%, frozen 83.9% (+2.25), no decay.
   Now always on in --local-learning. Five-set test (s12-local vs s12-local-static) running.
+- Five-set result (s12-local vs s12-local-static, 5 seeds): MNIST 85.8 vs 84.4, Fashion 79.8 vs 79.1, KMNIST 74.7 vs
+  69.2, Organ A 64.7 vs 58.3, CIFAR 28.4 vs 23.6. Average 66.68 vs 62.92 (+3.76); moving better on 24 of 25 seed pairs.
+  vs dev-12 (backprop into the answers, 57.82): +8.9, with no backpropagation anywhere. Candidate for dev-13.
