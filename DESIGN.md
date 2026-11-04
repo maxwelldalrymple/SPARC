@@ -934,3 +934,15 @@ Accuracy check, 30 ms, table vs exact: seed 1 87.15 vs 87.8, seed 2 85.15 vs 86.
 lower on all three seeds, so probably a small real cost, not noise. Not adopted as the default yet. The cycle tests
 (batches 9-10) run on this table, consistently (their baseline and frozen controls too). Next: a 0.01 mV table
 (0.00 ms shift in the single-neuron test) against exact on the same three seeds.
+
+### 2026-11-04: move/lock cycles (ion channels, push 4, 0.1 mV table engine, MNIST seed 1, 10 epochs)
+| Run | Held-out | Control | Edge |
+|---|---|---|---|
+| now (move + learn together) | 85.4 | now-frozen 84.45 | +0.95 |
+| once (move 3 epochs, then lock) | 85.45 | now-frozen 84.45 | +1.0 |
+| cycles (1 epoch move / 1 lock, weights always learn) | 86.15 | now-frozen 84.45 | +1.7 |
+| cycles-turns (weights learn only while locked) | 78.95 | turns-frozen 81.95 | -3.0 |
+| cycles-shrink (turns, push halves each cycle) | 78.8 | turns-frozen 81.95 | -3.15 |
+Cycles with the weights always learning are best (+0.75 over now). Taking strict turns hurts: each move phase shifts
+the fields under weights that can't follow, so moving loses ground the frozen version keeps. In the brain spines
+keep adapting while things move; the same holds here. One seed: needs the five-set check before it counts.
