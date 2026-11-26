@@ -1,6 +1,6 @@
 """Local server for the viewer: serves the project folder and builds new runs on request.
 
-    .venv/bin/python -m sparc.serve            # http://localhost:8765/viewer/
+    .venv/bin/python -m sparc.serve            # http://localhost:8770/viewer/
 
 POST /api/run with a JSON network + simulation setup (from the viewer's VectorSpace panel) starts
 `python -m sparc.run ...` in the background and returns a job id; GET /api/run/<id> reports progress.
@@ -13,6 +13,7 @@ and the server only listens on this computer (127.0.0.1).
 """
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -26,7 +27,7 @@ import numpy as np
 from .data import load_mnist
 
 PROJECT = Path(__file__).resolve().parent.parent
-PORT = 8765
+PORT = int(os.environ.get("SPARC_PORT", 8770))  # 8765: ACE CNC tunnel, 8766: another app
 NAME = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 MAX_LAYERS = 12
 MAX_SIDE = 60  # rows or columns per layer

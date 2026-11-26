@@ -6,7 +6,7 @@ Later versions are SPARC-dev-2, SPARC-dev-3, ... (compare them with the benchmar
 Latest: **SPARC-dev-10** = SPARC-dev-9 trained until it stops improving; final benchmark in benchmarks/2026-11-03_2012_final-benchmark_sparc-dev-10_run01.pdf. SPARC-dev-11: 36 first-layer neurons with receptive fields that move to where the information is (beats the same network frozen).
 
 The viewer is the **Spatial Neural Inspection Tool**: it plays back recorded runs so you can see inside the
-network (`.venv/bin/python -m sparc.serve`, then http://localhost:8765/viewer/).
+network (`.venv/bin/python -m sparc.serve`, then http://localhost:8770/viewer/).
 Saved layouts (boxes, runs, every setting, camera) are JSON files in `layouts/`.
 
 See DESIGN.md (decisions) and BUILD-PLAN.md (milestones).
@@ -45,7 +45,7 @@ See DESIGN.md (decisions) and BUILD-PLAN.md (milestones).
 # check one node's resultant by hand: every connection's pull, the sum, what was recorded, the actual move
 .venv/bin/python -m sparc.explain --run resultant --node H2 --frame 10
 
-# serve and open the viewer at http://localhost:8765/viewer/ (also lets the Vector space panel build runs)
+# serve and open the viewer at http://localhost:8770/viewer/ (also lets the Vector space panel build runs)
 .venv/bin/python -m sparc.serve
 
 # any layer layout and space from the command line (e = exposed, h = hidden)
