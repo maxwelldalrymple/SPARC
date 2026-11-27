@@ -144,6 +144,8 @@ def main() -> None:
                         help="ion channels: short-term plasticity (excitatory synapses tire, inhibitory ones build up)")
     parser.add_argument("--release-p", type=float, default=1.0,
                         help="ion channels: each synaptic release succeeds with this probability (real synapses ~0.1-0.9)")
+    parser.add_argument("--gate-table", action="store_true",
+                        help="ion channels: tabulated gate rates (0.1 mV, interpolated); 2.1x faster, about 0.9 points lower")
     parser.add_argument("--release-sites", type=int, default=0,
                         help="with --release-p: each connection is this many contacts releasing independently, the "
                              "mean kept (cortex: about 4-10 contacts per connection); 0 = one all-or-none release")
@@ -400,7 +402,7 @@ def main() -> None:
                                        ion_channels=args.ion_channels,
                                        channel_options={"interneurons": args.interneurons,
                                                         "conductance": args.conductance_synapses, "stp": args.stp,
-                                                        "release_p": args.release_p, "release_sites": args.release_sites, "noise": args.noise,
+                                                        "release_p": args.release_p, "release_sites": args.release_sites, "gate_table": args.gate_table, "noise": args.noise,
                                                         "dendrites": args.dendrites,
                                                         "gap_junctions": args.gap_junctions,
                                                         "myelination": args.myelination,

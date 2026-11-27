@@ -950,3 +950,20 @@ Adaptive push (--cycle-adapt, delta-bar-delta per neuron): cycles-adapt 83.75 (-
 turns-adapt 76.65. Pushes mostly keep their direction, so most gains climb toward the 4x cap: in effect a much
 larger push, and push 4 was already the tuned best. Next: --cycle-adapt-relative keeps the mean gain at 1, so the
 neurons decide who moves more, not how much moving there is in all.
+
+### 2026-11-26: fine table check and relative adaptive push (MNIST, ion channels, push 4)
+Rerun of the lost batches 11-12 (setup confirmed: the 0.1 mV table on seed 1 gave 87.15 again, identical).
+| Seed | Exact | 0.1 mV table | 0.01 mV table |
+|---|---|---|---|
+| 1 | 87.8 | 87.15 | 86.1 |
+| 2 | 86.65 | 85.15 | 85.95 |
+| 3 | 83.75 | 83.2 | 83.6 |
+| Mean | 86.07 | 85.17 | 85.22 |
+A table 10x finer does not close the gap (-0.85 vs exact; 0.1 and 0.01 mV tie), so the table's resolution is not the
+cause; the remaining gap is either seed-to-seed chaos (any change of rounding sends a spiking run down another path)
+or a small systematic cost of the method. Decision: the exact rates stay the default; the 0.1 mV table becomes a
+switch, --gate-table (one epoch: 110 s exact vs 50 s table), for quick exploration only. Final numbers are measured
+on the exact engine.
+Relative adaptive push (--cycle-adapt-relative, gains kept at mean 1, 0.1 mV table, 10 epochs, seed 1): 84.05,
+-2.1 vs plain cycles (86.15) and below frozen (84.45). Letting each neuron pick its own push share hurts as much as
+letting the total grow; fixed cycles (1 epoch move / 1 epoch lock, weights always learning) remain the best schedule.

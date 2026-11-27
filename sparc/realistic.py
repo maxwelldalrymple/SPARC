@@ -368,7 +368,8 @@ class RealisticModel:
             self.channel_options.get("conductance", False), self.channel_options.get("stp", False),
             float(self.channel_options.get("release_p", 1.0)), int(self.channel_options.get("release_sites", 0)),
             float(self.channel_options.get("noise", 0.0)),
-            self.channel_options.get("dendrites", False), *self._gap_junctions())
+            self.channel_options.get("dendrites", False), *self._gap_junctions(),
+            bool(self.channel_options.get("gate_table", False)))
         self._count, self._xs, self._spikes_btn, self._last_spikes = count, xs, spikes, None
         self.rates = torch.from_numpy(count / self.ticks).float()
         self.last_charge = torch.from_numpy(charge).float()[:, None] if self.trace else None
