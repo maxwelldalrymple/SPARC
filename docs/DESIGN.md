@@ -2,7 +2,7 @@
 
 > **Lab notebook.** Dated entries, oldest first, each with its setup, numbers and conclusion. Paths are as they
 > were when written: `benchmarks/` and `final/` now live under `results/`, and the viewer (`viewer/`,
-> `sparc/serve.py`, `layouts/`) is now its own repo, the Axon Atlas.
+> `sparc/serve.py`, `layouts/`) is now its own repo, Axon Atlas.
 
 A neural network whose nodes are physical neurons in 3D space. It trains with normal ML
 (forward prop, backprop, gradient descent) while the nodes move, collide and grow new
