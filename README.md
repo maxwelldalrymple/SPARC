@@ -131,6 +131,7 @@ earlier version can still be run exactly.
 
 ```
 README.md            this file
+LICENSE              MIT
 SKILLS.md            how to add to the build (change protocol, recipes, checks); also .claude/skills/
 requirements.txt
 sparc/               the package
@@ -713,3 +714,7 @@ Read [SKILLS.md](SKILLS.md) first. The short version:
 - Pinsky and Rinzel (1994): two-compartment neurons (`--dendrites`).
 - Bienenstock, Cooper and Munro (1982): the sliding threshold behind the local learning baseline.
 - Neftci, Mostafa and Zenke (2019), *Surrogate gradient learning in spiking neural networks*.
+
+## License
+
+MIT. See [LICENSE](LICENSE). The data sets keep their own licenses (MedMNIST: CC BY 4.0; CIFAR-10, MNIST, Fashion-MNIST, KMNIST, EMNIST, SVHN: see their sources).
