@@ -75,9 +75,20 @@ Chromium.
 
 ## Data
 
-SPARC trains on 28 x 28 grayscale images. Put the downloads in `datasets/<name>/` inside the repo, or point
-`SPARC_DATA` at another folder (a `Data_sets/` folder next to the repo also works). The first load converts
-each set to a cache in `data/`. Both folders are git-ignored.
+SPARC trains on 28 x 28 grayscale images. One command downloads every data set and converts the parquet
+mirrors:
+
+```bash
+.venv/bin/python -m sparc.prepare_data            # everything (about 1.1 GB to download; EMNIST alone is 560 MB)
+.venv/bin/python -m sparc.prepare_data fashion kmnist cifar10 organamnist   # or only some
+.venv/bin/python -m sparc.prepare_data --list     # what's there and where it comes from
+```
+
+Files go to `datasets/<name>/` inside the repo, or to `SPARC_DATA` if set (a `Data_sets/` folder next to the
+repo also works). Files that are already there are skipped, and downloads are size-checked. The first
+training run then caches each set in `data/`. Both folders are git-ignored. The default `--data mnist` is
+Kaggle's *digit-recognizer* set, which needs a Kaggle account: with the `kaggle` tool set up, the script
+fetches it too. Otherwise it explains the two-minute manual step.
 
 | `--data` | Set | Source | Files expected in `datasets/` |
 |---|---|---|---|
@@ -93,8 +104,10 @@ each set to a cache in `data/`. Both folders are git-ignored.
 
 Each set uses the same fixed draw of 42,000 labelled images (seed 0): 40,000 to learn and 2,000 held out.
 Smaller MedMNIST sets use everything they have. The final benchmark uses the official train/validation/test
-splits instead. The parquet mirrors (KMNIST, CIFAR-10, SVHN) were converted to `.npz` once (grayscale, resized
-to 28 x 28). The conversion script isn't in this repo yet.
+splits instead. The parquet mirrors (KMNIST, CIFAR-10, SVHN) are converted by `sparc.prepare_data`. Each image goes
+to grayscale with Pillow's `L` (ITU-R 601-2 luma), then to 28 x 28 with bilinear resizing when it isn't that
+size already. This is exactly how the files behind every published result were made: rebuilt from the same
+parquet files, all six outputs are identical, byte for byte.
 
 ## Usage
 
@@ -142,7 +155,8 @@ sparc/               the package
   fastspike.py       compiled (numba) tick engine
   physics.py, dynamics.py, motion.py         forces, collisions, momentum, drag, learned movement
   plasticity.py      growth, pruning and personal space
-  data.py            data sets
+  data.py            data sets (loading, the fixed 42,000-image draw, official splits)
+  prepare_data.py    downloads every data set and converts the parquet mirrors
   recorder.py        writes runs/<name>/ for NEXUS-3D
   benchmark.py, benchmark_suite.py, benchmark_pdf.py, final.py, final_report.py, wide_report.py
                      benchmarks, model registry (SPARC_FLAGS) and reports
