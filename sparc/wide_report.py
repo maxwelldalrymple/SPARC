@@ -1,9 +1,9 @@
 """The wide comparison: SPARC-dev-8 (with dev-7 and dev-6) against 12 standard models on 12 data sets, accuracy and
 every speed measure, in one report.
 
-    python -m sparc.wide_report        (reads benchmarks/*_benchmark_wide-<data>_run01.json and *_wide-timing_*)
+    python -m sparc.wide_report        (reads results/benchmarks/*_benchmark_wide-<data>_run01.json and *_wide-timing_*)
 
-Writes benchmarks/<date_time>_wide-comparison_15-models-12-sets_run01.md and .pdf. Accuracy comes from the
+Writes results/benchmarks/<date_time>_wide-comparison_15-models-12-sets_run01.md and .pdf. Accuracy comes from the
 side-by-side runs (5 seeds per model and data set); speed and size come from the timing run (MNIST, seed 1, each
 model alone, so no model's clock is slowed by another).
 """
@@ -19,7 +19,7 @@ from pathlib import Path
 from .benchmark_pdf import CHROME
 
 ROOT = Path(__file__).resolve().parent.parent
-BENCH = ROOT / "benchmarks"
+BENCH = ROOT / "results" / "benchmarks"
 SETS = ["mnist", "fashion", "kmnist", "emnist", "svhn", "cifar10", "organamnist", "organcmnist", "octmnist",
         "bloodmnist", "dermamnist", "pneumoniamnist"]
 SHORT = {"mnist": "MNIST", "fashion": "Fashion", "kmnist": "KMNIST", "emnist": "Letters", "svhn": "SVHN",

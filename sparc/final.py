@@ -9,7 +9,7 @@ improving, scored on each data set's official test images.
 Training, the same rule for every model that learns in epochs: learn from the official training split, check the
 validation images after every epoch, halve the learning rate after 2 epochs without a better score, stop after 3
 (at most 25 epochs), and score the best version once on the test images. Trees and nearest neighbours learn in one
-go (gradient boosting stops on its own validation share). Results: final/<data>/<model>_seed<n>.json.
+go (gradient boosting stops on its own validation share). Results: results/final/<data>/<model>_seed<n>.json.
 """
 
 import argparse
@@ -28,7 +28,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "final"
+OUT = ROOT / "results" / "final"
 SETS = ["emnist", "svhn", "octmnist", "mnist", "fashion", "kmnist", "cifar10", "organamnist", "organcmnist",
         "bloodmnist", "dermamnist", "pneumoniamnist"]  # largest first
 SHORT = {"mnist": "MNIST", "fashion": "Fashion", "kmnist": "KMNIST", "emnist": "Letters", "svhn": "SVHN",

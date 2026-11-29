@@ -1,8 +1,8 @@
 """The final benchmark's report: SPARC-dev-10 against the standard models on the official test sets.
 
-    python -m sparc.final_report      (reads final/<data>/<model>_seed<n>.json and final/timing.json)
+    python -m sparc.final_report      (reads results/final/<data>/<model>_seed<n>.json and results/final/timing.json)
 
-Writes benchmarks/<date_time>_final-benchmark_sparc-dev-10_run01.md and .pdf.
+Writes results/benchmarks/<date_time>_final-benchmark_sparc-dev-10_run01.md and .pdf.
 """
 
 import json
@@ -17,7 +17,7 @@ from .benchmark_pdf import CHROME
 from .final import CAP, MODELS, NAME, FAMILY, OUT, PATIENCE, PLATEAU, SETS, SHORT
 
 ROOT = Path(__file__).resolve().parent.parent
-BENCH = ROOT / "benchmarks"
+BENCH = ROOT / "results" / "benchmarks"
 ORDER = ["mnist", "fashion", "kmnist", "emnist", "svhn", "cifar10", "organamnist", "organcmnist", "octmnist",
          "bloodmnist", "dermamnist", "pneumoniamnist"]
 COLOR = {"SPARC": "#c92a2a", "Spiking": "#9775fa", "Neural": "#1c7ed6", "Classic": "#868e96"}

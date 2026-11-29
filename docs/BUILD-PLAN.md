@@ -1,6 +1,6 @@
 # SPARC — Build Plan
 
-Follows the decisions in DESIGN.md. Each milestone ends with something you can run and look at.
+Follows the decisions in DESIGN.md (docs/DESIGN.md). Each milestone ends with something you can run and look at.
 
 ## How it fits together
 
@@ -25,16 +25,16 @@ MNIST pixels ──dense──▶ first exposed layer ──▶ physical network
 - **Collisions:** spatial grid of detection zones (as in the original code), so only nearby nodes are
   checked.
 
-## Folder layout
+## Folder layout (original plan; see the README for the current layout)
 
 ```
-SPARC - Claude/
-  DESIGN.md, BUILD-PLAN.md
-  sparc/          Python: network, training, physics, collisions, recording, MNIST loading
-  runs/          recorded training runs (frames for the viewer)
-  viewer/        three.js page: plays a run, timeline, click/hover, colour modes
-  tests/
+sparc/          Python: network, training, physics, collisions, recording, data loading
+runs/           recorded training runs (frames for the viewer)
+tests/
+docs/           DESIGN.md (lab notebook), this plan, NEURON-CHECKLIST.md
+results/        benchmark reports and the final benchmark
 ```
+The viewer that was planned here is now its own repo (Axon Atlas).
 
 ## Milestones (owner's order, 2026-11-01)
 

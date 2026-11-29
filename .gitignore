@@ -1,7 +1,10 @@
+# environment
 .venv/
+__pycache__/
+.pytest_cache/
+.DS_Store
+# large or regenerated: data downloads and caches, recorded runs, trained checkpoints
+datasets/
 data/
 runs/
 checkpoints/
-.pytest_cache/
-__pycache__/
-.DS_Store

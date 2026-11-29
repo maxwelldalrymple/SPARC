@@ -1,7 +1,7 @@
 """One report across several data sets: is SPARC better everywhere, or only tuned to handwritten digits?
 
 python -m sparc.benchmark_suite LABEL a.json b.json ...   (one benchmark .json per data set, same models)
-Writes benchmarks/<date_time>_benchmark-suite_<label>_run01.md and .pdf next to the single-data-set reports.
+Writes results/benchmarks/<date_time>_benchmark-suite_<label>_run01.md and .pdf next to the single-data-set reports.
 """
 
 import datetime

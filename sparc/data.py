@@ -1,4 +1,4 @@
-"""MNIST digits from ../Data_sets (Kaggle digit-recognizer format).
+"""MNIST digits from datasets/ (or $SPARC_DATA) (Kaggle digit-recognizer format).
 
 train.csv.zip: 42,000 rows of label + 784 pixels (28 x 28, values 0-255, row by row from the top
 left). test.csv.zip has pixels only, no labels. The first load parses the CSV (a few seconds) and
@@ -7,12 +7,15 @@ caches it as data/mnist_<split>.npz in this project; later loads are instant.
 
 import io
 import zipfile
+import os
 from pathlib import Path
 
 import numpy as np
 
 PROJECT = Path(__file__).resolve().parent.parent
-DATA_SETS = PROJECT.parent / "Data_sets"
+# raw downloads: $SPARC_DATA if set, else datasets/ inside the repo, else a Data_sets/ folder next to it
+DATA_SETS = Path(os.environ["SPARC_DATA"]) if os.environ.get("SPARC_DATA") else next(
+    (p for p in (PROJECT / "datasets", PROJECT.parent / "Data_sets") if p.exists()), PROJECT / "datasets")
 CACHE = PROJECT / "data"
 SIDE = 28  # images are SIDE x SIDE pixels
 
@@ -41,7 +44,7 @@ def load_mnist(split: str = "train") -> tuple[np.ndarray, np.ndarray | None]:
 
 # ---------- other 28 x 28 grayscale data sets, for testing that SPARC is not tuned to digits ----------
 # Each gives the same number of labelled images as the MNIST set (42,000: a fixed random draw), so every
-# data set trains on the same amount; the downloads live in ../Data_sets/<name>/ (sources in DESIGN.md).
+# data set trains on the same amount; the downloads live in datasets/<name>/ (or $SPARC_DATA) (sources in docs/DESIGN.md).
 DATASETS = {
     "mnist": "handwritten digits (Kaggle MNIST), 10 classes",
     "fashion": "Fashion-MNIST: photos of clothing, 10 classes",
@@ -150,7 +153,7 @@ def num_classes(name: str = "mnist") -> int:
 # Each data set's own training and test images (MNIST: the original 60,000 / 10,000, not the Kaggle 42,000). The
 # test images are only ever used for the final score. The validation images that decide when training stops are
 # MedMNIST's own validation split, or for the others the last VALIDATION of a fixed shuffle (seed 0) of the training
-# split. Sources: DESIGN.md (MNIST: the CVDF mirror of the original files; test sets of the Hugging Face mirrors were
+# split. Sources: docs/DESIGN.md (MNIST: the CVDF mirror of the original files; test sets of the Hugging Face mirrors were
 # converted like their training sets, bilinear shrink to 28 x 28, which reproduces the earlier copies exactly).
 VALIDATION = 5_000
 MEDMNIST = ("organamnist", "octmnist", "bloodmnist", "dermamnist", "organcmnist", "pneumoniamnist")

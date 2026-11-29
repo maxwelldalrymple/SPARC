@@ -1,7 +1,7 @@
 """Turn a benchmark's raw numbers (.json) into a PDF report with charts, printed by headless Chrome.
 
-    .venv/bin/python -m sparc.benchmark_pdf                      # the newest benchmark in benchmarks/
-    .venv/bin/python -m sparc.benchmark_pdf benchmarks/<name>.json
+    .venv/bin/python -m sparc.benchmark_pdf                      # the newest benchmark in results/benchmarks/
+    .venv/bin/python -m sparc.benchmark_pdf results/benchmarks/<name>.json
 
 Writes <name>.pdf next to the .json. No extra Python packages: the charts are drawn as SVG.
 The report is grouped in tiers: peers (the fair competition: same kind and size), ablations (SPARC with parts
@@ -350,7 +350,7 @@ ceiling.</li>
 cross-entropy on the answer neurons' spike counts and a keep-alive rule (every neuron fires at least 5 Hz).
 <b>Timing:</b> {html.escape(data.get('timing', 'each model alone'))}, {data.get('threads', '?')} CPU threads, training only.</li>
 </ul>
-<p class="caption">Every benchmark is appended to benchmarks/history.csv, so SPARC-dev-2 and later versions are compared on these
+<p class="caption">Every benchmark is appended to results/benchmarks/history.csv, so SPARC-dev-2 and later versions are compared on these
 same terms.</p>
 </body></html>"""
 

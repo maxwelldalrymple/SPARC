@@ -1,0 +1,8 @@
+# SPARC: tested with Python 3.13 on macOS (Apple silicon) and these versions
+numpy>=2.0          # tested 2.5.4
+torch>=2.4          # tested 2.15.0 (CPU is enough)
+numba>=0.60         # tested 0.68.1: the compiled spiking and ion-channel engines
+scikit-learn>=1.5   # tested 1.9.1: baseline models in the benchmarks
+pyarrow>=15         # tested 26.0.1: reads the CIFAR-10 parquet files
+pytest>=8           # tested 9.2.0: the test suite
+# PDF reports (sparc.benchmark_pdf and friends) print HTML with a local Chrome/Chromium; nothing else to install

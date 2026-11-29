@@ -25,8 +25,8 @@ Models:
                rewiring add?)
   sparc        SPARC as it is now (the full model)
 
-Results go to benchmarks/: a report (.md) and the raw numbers (.json) named
-<date>_<time>_benchmark_<label>_runNN, and one row per model and seed appended to benchmarks/history.csv,
+Results go to results/benchmarks/: a report (.md) and the raw numbers (.json) named
+<date>_<time>_benchmark_<label>_runNN, and one row per model and seed appended to results/benchmarks/history.csv,
 so every version (SPARC-dev-1, SPARC-dev-2, ...) can be compared over time.
 """
 
@@ -51,7 +51,7 @@ from .data import DATASETS, NORMS, load_dataset, pixels
 from .recorder import write_index
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "benchmarks"
+OUT = ROOT / "results" / "benchmarks"
 HOLDOUT = 2000
 HISTORY_COLUMNS = ["date", "label", "model", "seed", "epochs", "heldout_accuracy", "heldout_loss", "params",
                    "ops_per_image", "ms_per_image", "seconds", "timing", "threads"]
