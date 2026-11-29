@@ -10,7 +10,7 @@ Every version is measured against *the same network frozen in place*, so the ben
 visible, including when there is none.
 
 To watch a run in 3D, neuron by neuron and spike by spike, use the companion viewer
-**[Axon Atlas](../axon-atlas)** (its own repo).
+**[NEXUS-3D](../nexus-3d)** (its own repo).
 
 ## At a glance
 
@@ -99,7 +99,7 @@ to 28 x 28). The conversion script isn't in this repo yet.
 ## Usage
 
 ```bash
-# record a run: a fresh random network learns one digit while it moves (open it in Axon Atlas)
+# record a run: a fresh random network learns one digit while it moves (open it in NEXUS-3D)
 .venv/bin/python -m sparc.run --frames 600 --image 8 --name lifelike
 # learn a whole data set (3 passes) and record it
 .venv/bin/python -m sparc.run --dataset --epochs 3 --data fashion --name fashion
@@ -142,7 +142,7 @@ sparc/               the package
   physics.py, dynamics.py, motion.py         forces, collisions, momentum, drag, learned movement
   plasticity.py      growth, pruning and personal space
   data.py            data sets
-  recorder.py        writes runs/<name>/ for Axon Atlas
+  recorder.py        writes runs/<name>/ for NEXUS-3D
   benchmark.py, benchmark_suite.py, benchmark_pdf.py, final.py, final_report.py, wide_report.py
                      benchmarks, model registry (SPARC_FLAGS) and reports
   reference.py, explain.py, profile_train.py   checks and profiling

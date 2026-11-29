@@ -34,7 +34,7 @@ tests/
 docs/           DESIGN.md (lab notebook), this plan, NEURON-CHECKLIST.md
 results/        benchmark reports and the final benchmark
 ```
-The viewer that was planned here is now its own repo (Axon Atlas).
+The viewer that was planned here is now its own repo (NEXUS-3D).
 
 ## Milestones (owner's order, 2026-11-01)
 

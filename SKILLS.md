@@ -67,7 +67,7 @@ done
 .venv/bin/python -m sparc.benchmark_suite "<new>" results/benchmarks/*<new>-check-*.json   # one report over the sets
 ```
 
-**Watch it learn.** Record with `sparc.run --name <run>`, then open it in the Axon Atlas, a
+**Watch it learn.** Record with `sparc.run --name <run>`, then open it in the NEXUS-3D, a
 separate repo that serves this checkout's `runs/`.
 
 ## Code style
