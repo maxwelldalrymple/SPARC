@@ -10,7 +10,7 @@ Every version is measured against *the same network frozen in place*, so the ben
 visible, including when there is none.
 
 To watch a run in 3D, neuron by neuron and spike by spike, use the companion viewer
-**[NEXUS-3D](../nexus-3d)** (its own repo).
+**[NEXUS-3D(https://github.com/maxwelldalrymple/nexus-3d)** (its own repo).
 
 ## At a glance
 
@@ -64,7 +64,7 @@ image pixels ──▶ receptive fields on a "retina" ──▶ spiking neurons 
 ## Install
 
 ```bash
-git clone <this repo> SPARC && cd SPARC
+git clone https://github.com/maxwelldalrymple/SPARC.git && cd SPARC
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m pytest -q tests          # about 30 s
