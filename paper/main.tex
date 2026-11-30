@@ -1,0 +1,598 @@
+\documentclass[10pt,letterpaper,twocolumn]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{newtxtext}
+\usepackage{amsmath,amsthm,mathtools,bm}
+\usepackage{newtxmath}
+\usepackage[top=0.8in,bottom=0.85in,left=0.72in,right=0.72in,columnsep=0.28in]{geometry}
+\usepackage{microtype,booktabs,multirow,array,graphicx,xcolor,siunitx,caption,enumitem,float}
+\usepackage[ruled,vlined,linesnumbered,noend]{algorithm2e}
+\usepackage{titlesec,url}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{pgfplots}\pgfplotsset{compat=1.17}
+\usetikzlibrary{arrows.meta,positioning,calc,fit}
+\usepackage[colorlinks,linkcolor=black,citecolor=black,urlcolor=black]{hyperref}
+\usepackage[nameinlink,capitalise]{cleveref}
+\titleformat{\section}{\centering\normalfont\large\bfseries}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}[runin]{\normalfont\normalsize\bfseries\itshape}{}{0pt}{}[.]
+\titlespacing*{\section}{0pt}{1.6ex plus .4ex}{0.9ex}
+\titlespacing*{\subsection}{0pt}{1.2ex plus .3ex}{0.5ex}
+\titlespacing*{\subsubsection}{0pt}{0.7ex}{0.5em}
+\setlength{\parindent}{0pt}\setlength{\parskip}{4.2pt plus 1pt}
+\captionsetup{font=small,labelfont=bf}\setlist{nosep,leftmargin=1.2em}
+\setlength{\bibsep}{1.2pt}\renewcommand{\bibfont}{\footnotesize}
+\allowdisplaybreaks\raggedbottom
+\newtheorem{proposition}{Proposition}\newtheorem{corollary}{Corollary}\theoremstyle{remark}\newtheorem{remark}{Remark}
+\newcommand{\R}{\mathbb{R}}\newcommand{\E}{\mathbb{E}}\newcommand{\vx}{\mathbf{x}}\newcommand{\vel}{\mathbf{v}}\newcommand{\vF}{\mathbf{F}}\newcommand{\vn}{\mathbf{n}}\newcommand{\vu}{\mathbf{u}}\newcommand{\vy}{\mathbf{y}}\newcommand{\vq}{\mathbf{q}}
+\newcommand{\avg}[1]{\left\langle #1\right\rangle}\newcommand{\norm}[1]{\left\lVert #1\right\rVert}\newcommand{\dd}{\mathrm{d}}
+\DeclareMathOperator{\sgn}{sgn}\DeclareMathOperator{\Cov}{Cov}\DeclareMathOperator{\Var}{Var}\DeclareMathOperator{\softmax}{softmax}\DeclareMathOperator*{\argmin}{arg\,min}\DeclareMathOperator{\tr}{tr}
+\definecolor{cRed}{HTML}{C92A2A}\definecolor{cGrey}{HTML}{868E96}\definecolor{cBlue}{HTML}{1C7ED6}\definecolor{cGreen}{HTML}{2B8A3E}
+\hypersetup{pdftitle={SPARC, the Shape of Learning: A Physics-Driven Spiking Network in Three Dimensions},pdfauthor={Claude Opus 5.5 and Maxwell Dalrymple}}
+\begin{document}
+\twocolumn[{\centering
+{\LARGE\bfseries SPARC, the Shape of Learning:\\[2pt] A Physics-Driven Spiking Network in Three Dimensions\par}\vspace{10pt}
+{\large\bfseries Claude Opus 5.5\textsuperscript{1,$\dagger$}\quad\textbf{and}\quad Maxwell Dalrymple\textsuperscript{2}\par}\vspace{4pt}
+{\small\textsuperscript{1}Large language model, Anthropic (\texttt{claude-opus-5-5})\qquad\textsuperscript{2}Independent researcher\\[1pt]
+\textsuperscript{$\dagger$}Listed first at the co-author's request; see \emph{Author contributions and use of AI}.\par}\vspace{14pt}}]
+
+\section*{Abstract}
+Simulating a brain requires more than a graph of weights: biological neurons occupy space, migrate, compete for room, grow and prune connections, and fire through voltage-gated ion channels. We present SPARC (\emph{Spatial Physics-driven Adaptive-spiking Rewiring Circuit}), a spiking network that assembles established quantitative models of these processes into one trainable system. Its neurons are physical spheres with mass, momentum and volume, moving in a bounded three-dimensional space. They are pushed by a learning signal, repel one another, collide exactly, obey Dale's law, rewire through activity- and error-guided structural plasticity, and fire through either adaptive integrate-and-fire or Hodgkin--Huxley-type sodium, potassium and M-type currents, with optional conductance synapses, short-term plasticity, quantal release, dendritic compartments and gap junctions. We derive a rate-based three-factor rule that trains synapses, receptive-field widths and neuron positions without backpropagation through time, and show that batch-centring its retrograde error turns every hidden-layer update into an activity--error covariance. Each configuration is compared with a control whose neurons are frozen and whose wiring is fixed. When the only trainable synapses are those into the readout, movement and rewiring raise held-out accuracy by \num{10.1} percentage points averaged over five image datasets (25 of 25 paired seeds). Under the three-factor rule the gain is \num{3.7} points (24 of 25 pairs). When all weights are trained by surrogate gradients, the gain vanishes. SPARC does not yet match strong baselines: the version evaluated on official test splits averages \SI{76.2}{\percent} on twelve test sets, against \SI{82.4}{\percent} for a small convolutional network. We also present NEXUS-3D, a viewer for spatially driven networks, and formalise how to test whether network shape converges differently for different data.
+
+\textbf{Keywords:} spiking neural networks, structural plasticity, spatially embedded networks, Hodgkin--Huxley dynamics, three-factor learning, neuronal migration
+
+\section{Introduction}
+Whether the human brain can be simulated digitally is a question at the meeting point of hardware and software. The human brain contains about 86 billion neurons and a similar number of non-neuronal cells \cite{azevedo2009}. Progress on smaller systems has been rapid. The wiring of \emph{Caenorhabditis elegans} was reconstructed by electron microscopy in 1986 \cite{white1986}; the larval \emph{Drosophila} brain \cite{winding2023}, the adult fly central brain \cite{scheffer2020} and the whole adult fly brain \cite{dorkenwald2024} have followed, together with a cubic-millimetre-scale functional reconstruction of mouse visual cortex \cite{microns2025} and a petavoxel fragment of human cortex \cite{shapsoncoe2024}. Connectomes already constrain predictive models: wiring and predicted transmitter identity reproduce fly sensorimotor circuits \cite{shiu2024}, and wiring with task optimisation predicts neural responses \cite{lappalainen2024}.
+
+A connectome is, however, a photograph of a process. Neurons are born, migrate along molecular gradients \cite{rakic1972,marin2010}, extend processes under guidance cues \cite{tessier1996}, survive or die by trophic support \cite{levimontalcini1987}, and keep rewiring in adulthood \cite{holtmaat2009,chklovskii2004}. Wiring occupies volume and costs energy, so geometry shapes topology \cite{bullmore2012,chen2006,sterling}. Deep learning \cite{lecun2015,rumelhart1986} mostly discards this: a conventional layer has no location, a weight has no length, and the graph is fixed before training.
+
+This paper asks a narrow, testable version of a large question: \emph{can a network improve by moving its neurons, not only by changing its weights?} We answer it with a system built from published equations of neurophysiology and classical mechanics, and compare it with a control that neither moves nor rewires. The project grew from a long-standing curiosity of the second author about simulating the brain, and from the idea that movement itself should drive learning. Our contributions are:
+\begin{enumerate}
+\item \textbf{A unified spatial spiking model} (\cref{sec:model}): Newtonian bodies with event-driven collisions, all-or-none spiking \cite{adrian1914} by adaptive integrate-and-fire or ion-channel dynamics \cite{hodgkin1952,pospischil2008}, Dale's law \cite{eccles1954}, and structural plasticity.
+\item \textbf{A learning rule that moves neurons} (\cref{sec:learning,sec:movement}): one scalar objective whose partial derivatives give the synaptic update, the receptive-field update and the force on each neuron.
+\item \textbf{Analysis} (\cref{sec:theory}): invariance and covariance of the centred rule, energy and momentum properties of the mechanics, gate boundedness, homeostatic stability, and the noise of quantal release.
+\item \textbf{Controlled experiments, including negative results} (\cref{sec:results}): moving versus frozen on five datasets and five seeds, fifteen- and twelve-model comparisons on twelve datasets, and 22 single-run physiological tests (20 mechanisms or settings and two combinations).
+\item \textbf{NEXUS-3D} (\cref{sec:nexus}) and a \textbf{formal protocol for shape convergence} (\cref{sec:shape}).
+\end{enumerate}
+
+\section{Related Work}
+\subsubsection{Spiking networks and their training} Spiking networks are often called the third generation of neural models \cite{maass1997}, and motivate neuromorphic hardware \cite{merolla2014,davies2018,roy2019}. Surrogate gradients \cite{neftci2019,zenke2018,eshraghian2023} make them trainable by backpropagation through time. Simplified neurons \cite{izhikevich2003,brette2005,gerstner2014} trade biophysics for speed; general simulators such as NEURON \cite{hines1997}, NEST \cite{gewaltig} and Brian~2 \cite{stimberg2019} provide detailed dynamics, and detailed cortical reconstructions exist \cite{markram2015}.
+
+\subsubsection{Biologically plausible credit assignment} Backpropagation requires transporting forward weights to the backward pass \cite{grossberg1987,crick1989}. Feedback alignment \cite{lillicrap2016}, equilibrium propagation \cite{scellier2017}, the forward--forward algorithm \cite{hinton2022}, burst-dependent plasticity \cite{payeur2021} and e-prop \cite{bellec2020} relax different parts of the problem; see \cite{whittington2019,lillicrap2020} for reviews. Three-factor rules combine pre- and postsynaptic activity with a third signal \cite{fremaux2016,gerstner2018}, extending Hebbian \cite{hebb1949} and spike-timing-dependent plasticity \cite{markram1997,bi1998,song2000,abbott2000}.
+
+\subsubsection{Learned positions and delays} Two recent preprints are closest to ours. Landsmeer et al.\ \cite{landsmeer2025} give leaky integrate-and-fire neurons learnable coordinates whose distances set axonal delays, and train them by gradient descent. M\'esz\'aros et al.\ \cite{meszaros2025} derive position gradients from delay gradients and find self-organised local clusters. Delays can also be learned directly \cite{hammouamri2023} and add computational capacity \cite{izhikevich2006}. In those works position determines \emph{delay}. In SPARC, position determines \emph{receptive fields and connection strength}; neurons additionally have mass, momentum and volume, the graph rewires, and the rule avoids temporal backpropagation. We therefore do not claim that learning neuron positions is new. Learned spatial sampling also appears in spatial transformers \cite{jaderberg2015} and in Gaussian scene primitives \cite{kerbl2023}; classical self-organising maps \cite{kohonen1982} and elastic nets \cite{durbin1987} move prototypes in data space.
+
+\subsubsection{Spatial embedding, rewiring and growth} Spatially embedded recurrent networks (seRNNs) regularise weights by distance and develop modularity, small-worldness and mixed selectivity \cite{achterberg2023}; brain-inspired modular training \cite{liu2024} swaps neurons to shorten wiring. Sparse training rewires graphs during learning \cite{bellec2017,mocanu2018,evci2019}, and activity-dependent models rewire for homeostasis \cite{butz2013}. Agent-based platforms simulate neural development in physical space without a supervised learning task \cite{zubler2009,breitwieser2022}. SPARC combines a supervised task, biophysical spiking and bodily motion in one loop.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[font=\small,>=Stealth,box/.style={draw,rounded corners=2pt,align=center,minimum height=10mm,inner sep=4pt,fill=black!3},neu/.style={circle,draw=black!60,inner sep=0pt}]
+\node[box] (img) {image\\ $\mathbf p\in\R^{784}$};
+\node[box,right=9mm of img] (rf) {moving receptive fields\\ $\phi_{pi}=e^{-\norm{\vq_p-\vy_i}^2/2\sigma_i^2}$\\ \cref{eq:field}};
+\node[box,right=9mm of rf] (sp) {spiking bodies in $\Omega\subset\R^3$\\ ALIF or ion channels\\ \cref{eq:alif,eq:hh}};
+\node[box,right=9mm of sp] (out) {answer neurons\\ $\boldsymbol\ell\in\R^{K}$\\ \cref{eq:readout}};
+\node[box,below=10mm of out] (need) {need $\delta$ (third factor)\\ gated, centred, retrograde\\ \cref{eq:need,eq:centre}};
+\node[box,below=10mm of sp] (obj) {objective $J$\\ \cref{eq:J}};
+\node[box,below=10mm of rf] (phys) {Newton, repulsion,\\ exact collisions\\ \cref{eq:newton,eq:rep}};
+\node[box,below=10mm of img] (rew) {growth and\\ pruning\\ \cref{eq:grow}};
+\draw[->] (img)--(rf);\draw[->] (rf)--(sp);\draw[->] (sp)--(out);\draw[->] (out)--(need);\draw[->] (need)--(obj);
+\draw[->] (sp)--node[right]{$\mathbf r$}(obj);
+\draw[->] (obj)--node[above]{$\nabla_{\vx}J$}(phys);\draw[->] (phys)--node[right]{$\vx,\sigma$}(rf);
+\draw[->] (need.south)--++(0,-4mm)-|node[pos=.25,below]{$|\delta|$, rates}(rew.south);
+\draw[->] (rew.north west)++(2mm,0)--++(0,6mm)-|($(img.south)+(0,0)$);
+\end{tikzpicture}
+\caption{One SPARC learning step. Spikes travel through the circuit for $T$ ticks; the answer error is passed back once, not through time; a single objective $J$ drives synapses, field widths and the force on every body; structural plasticity then edits the graph.}\label{fig:loop}
+\end{figure*}
+
+\section{Model}\label{sec:model}
+\subsection{Geometry, graph and notation}
+The domain is $\Omega=[0,L_x]\times[0,L_y]\times[0,L_z]$. Neuron $i\in\{1,\dots,N\}$ has position $\vx_i\in\Omega$, velocity $\vel_i$, bias $b_i$, layer $l(i)$, and fixed sign $s_i\in\{+1,-1\}$. We write $\vy_i\in\R^2$ for the $(y,z)$ part of $\vx_i$. A directed multigraph-free edge set $\mathcal E$ carries weights $w_{ij}$ from sender $i$ to receiver $j$. One look at an image lasts $T$ ticks of \SI{1}{ms}; a minibatch $\mathcal B$ has $B$ images and $\avg{\cdot}$ denotes its average. The reference configuration (SPARC-dev-13; version names are explained in \cref{sec:names}) has $|V_0|=81$ first-layer, $|V_1|=36$ second-layer and $K=10$ pinned answer neurons ($N=127$), $\Omega=550\times1000\times1000$ space units, $T=30$, $B=256$.
+
+Dale's law \cite{eccles1954} is enforced by
+\begin{equation}\label{eq:dale}
+e_{ij}=s_i\,|w_{ij}|\,\psi_{ij},\qquad \Pr(s_i=-1)=0.2,
+\end{equation}
+where answer neurons are excitatory and $\psi_{ij}$ is a spatial factor. For $V_0\!\to\!V_1$ edges, which have a common fixed strength $\bar w$,
+\begin{equation}\label{eq:reach}
+e_{ij}=s_i\,\bar w\,\exp\!\Big(-\frac{\norm{\vy_j-\vy_i}^2}{2\lambda^2}\Big),\qquad \lambda=8\ \text{pixels},
+\end{equation}
+and $\psi_{ij}=1$ elsewhere. The connection delay is
+\begin{equation}\label{eq:delay}
+d_{ij}=\min\!\big\{1+\mathrm{round}(\norm{\vx_j-\vx_i}/c),\,20\big\}\ \si{ms}.
+\end{equation}
+\begin{remark} Versions dev-9 onward use $c=10^{9}$ units/ms, so every delay is \SI{1}{ms}; a finite speed ($c=300$) is an ablation in \cref{tab:ablation}. Space therefore acts through \cref{eq:reach,eq:field}, not through delay.\end{remark}
+
+\subsection{Input: moving receptive fields}
+Pixel $p$ has location $\vq_p$ on the retinal plane. First-layer neuron $i$ sees it with Gaussian sensitivity
+\begin{equation}\label{eq:field}
+\phi_{pi}=\exp\!\Big(-\frac{\norm{\vq_p-\vy_i}^2}{2\sigma_i^2}\Big),\qquad \sigma_i=\sigma_0e^{\omega_i},
+\end{equation}
+where $\sigma_0$ is five pixels and $\omega_i$ is learned with $1\le\sigma_i\le28$ pixels. With fixed random input weights $a_{pi}\sim\mathcal U(-1,1)\big/\sqrt{\sum_p\phi_{pi}(0)}$ and centred pixel intensities $\xi_p$, the drive is
+\begin{equation}\label{eq:drive}
+D_i=G\Big(\textstyle\sum_p\xi_p\,a_{pi}\phi_{pi}+b_i\Big)\big(1-e^{-1/\tau_m}\big),
+\end{equation}
+with $G=\SI{60}{mV}$ and the pixel sum present only for $i\in V_0$. An optional difference-of-Gaussians retina \cite{rodieck1965,enroth1966} convolves the image with
+\begin{equation}
+\kappa(\mathbf r)=\frac{1}{2\pi\sigma_c^2}e^{-r^2/2\sigma_c^2}-\frac{1}{2\pi\sigma_s^2}e^{-r^2/2\sigma_s^2},\quad(\sigma_c,\sigma_s)=(1,2).
+\end{equation}
+
+\subsection{Adaptive integrate-and-fire neurons}
+Let $S_i(t)\in\{0,1\}$ be the spike train. Synaptic current, voltage, adaptation and refractory counter obey
+\begin{align}
+I_j(t)&=e^{-1/\tau_s}I_j(t-1)+g_s\!\!\sum_{i:(i,j)\in\mathcal E}\!e_{ij}\,S_i(t-d_{ij}),\label{eq:syn}\\
+V_j(t)&=E_r+e^{-1/\tau_m}\big(V_j(t{-}1)-E_r\big)+I_j(t)+D_j,\label{eq:alif}\\
+S_j(t)&=\Theta\big(V_j(t)-\vartheta_j-A_j(t)\big)\,\mathbf 1[\rho_j(t)=0],\label{eq:spike}\\
+A_j(t{+}1)&=e^{-1/\tau_a}A_j(t)+\Delta_a S_j(t),\label{eq:adapt}
+\end{align}
+with $E_r=\SI{-70}{mV}$, $V_{\rm reset}=\SI{-75}{mV}$, $\vartheta_j=\SI{-55}{mV}$, $(\tau_m,\tau_s,\tau_a)=(20,5,100)\,\si{ms}$, $\Delta_a=\SI{2}{mV}$, $g_s=\SI{6}{mV}$, and $\rho_j$ set to two ticks after each spike. While $\rho_j>0$ the voltage is held at $V_{\rm reset}$ in place of \cref{eq:alif}. \Cref{eq:spike} is the all-or-none law \cite{adrian1914} in discrete time: the spike has unit amplitude whatever the overshoot.
+
+\subsection{Ion-channel neurons}
+Alternatively each hidden neuron is a conductance-based cortical cell \cite{pospischil2008,traub1991} in the Hodgkin--Huxley formalism \cite{hodgkin1952}:
+\begin{multline}\label{eq:hh}
+C_m\frac{\dd V}{\dd t}=I_{\rm in}-\underbrace{g_{\rm Na}m^3h(V-E_{\rm Na})}_{\text{fast sodium}}-\underbrace{g_{\rm Kd}n^4(V-E_{\rm K})}_{\text{delayed rectifier}}\\-\underbrace{g_{\rm M}p(V-E_{\rm K})}_{\text{M-type}}-\underbrace{g_{\rm L}(V-E_{\rm L})}_{\text{leak}},
+\end{multline}
+where $I_{\rm in}=g_{\rm in}(I_j+D_j)$, $g_{\rm in}=8$, and, with $u=V-V_T$,
+\begin{align}
+\dot x&=\alpha_x(V)(1-x)-\beta_x(V)x,\quad x\in\{m,h,n\},\label{eq:gates}\\
+\alpha_m&=\frac{-0.32(u-13)}{e^{-(u-13)/4}-1},\quad\ \beta_m=\frac{0.28(u-40)}{e^{(u-40)/5}-1},\notag\\
+\alpha_h&=0.128\,e^{-(u-17)/18},\quad\beta_h=\frac{4}{1+e^{-(u-40)/5}},\notag\\
+\alpha_n&=\frac{-0.032(u-15)}{e^{-(u-15)/5}-1},\quad\beta_n=0.5\,e^{-(u-10)/40},\notag\\
+\dot p&=\frac{p_\infty-p}{\tau_p},\quad p_\infty=\frac{1}{1+e^{-(V+35)/10}},\notag\\
+\tau_p&=\frac{\tau_{\max}}{3.3e^{(V+35)/20}+e^{-(V+35)/20}}.\notag
+\end{align}
+Constants are in \cref{tab:const}. No threshold, reset or refractory rule is imposed: the upstroke, all-or-none amplitude, after-hyperpolarisation, refractoriness and adaptation all emerge from the gates (\cref{fig:hh}). A spike is counted when $V$ crosses \SI{-20}{mV} upward. Gates use the Rush--Larsen scheme \cite{rush1978},
+\begin{equation}\label{eq:rl}
+x^{k+1}=x_\infty+(x^k-x_\infty)e^{-(\alpha_x+\beta_x)\Delta t},\quad x_\infty=\frac{\alpha_x}{\alpha_x+\beta_x},
+\end{equation}
+and $V$ forward Euler with $\Delta t=\SI{0.025}{ms}$, that is 40 substeps per tick. In the single-cell test the model rests at \SI{-70.4}{mV}, peaks at \SI{48}{mV}, and fires 28, 84, 151 and 212 spikes in the first second at 3, 5, 8 and \SI{12}{\micro A\per cm^2}.
+
+\begin{figure*}[t]\centering
+\begin{tikzpicture}
+\begin{axis}[name=a,width=.305\textwidth,height=.2\textwidth,xlabel={time (ms)},ylabel={$V$ (mV)},xmin=0,xmax=200,title={(a) \SI{5}{\micro A\per cm^2}},title style={font=\small,yshift=-1ex},tick label style={font=\scriptsize},label style={font=\scriptsize}]
+\addplot[cBlue,line width=.4pt] table[x=t,y=v]{data/trace.dat};\end{axis}
+\begin{axis}[name=b,at={(a.east)},anchor=west,xshift=13mm,width=.255\textwidth,height=.2\textwidth,xlabel={time from peak (ms)},ylabel={gate},ymin=0,ymax=1.05,title={(b) one spike},title style={font=\small,yshift=-1ex},tick label style={font=\scriptsize},label style={font=\scriptsize},legend style={font=\scriptsize,draw=none,fill=none,at={(.98,.6)},anchor=east,inner sep=0pt}]
+\addplot[cRed] table[x=t,y=m]{data/spike.dat};\addplot[cBlue] table[x=t,y=h]{data/spike.dat};\addplot[cGreen] table[x=t,y=n]{data/spike.dat};\legend{$m$,$h$,$n$}\end{axis}
+\begin{axis}[name=c,at={(b.east)},anchor=west,xshift=11mm,width=.255\textwidth,height=.2\textwidth,xlabel={$V$ (mV)},ylabel={$x_\infty$},xmin=-100,xmax=20,title={(c) steady states},title style={font=\small,yshift=-1ex},tick label style={font=\scriptsize},label style={font=\scriptsize},legend style={font=\scriptsize,draw=none,fill=none,at={(.02,.55)},anchor=west,inner sep=0pt}]
+\addplot[cRed] table[x=v,y=m]{data/gates.dat};\addplot[cBlue] table[x=v,y=h]{data/gates.dat};\addplot[cGreen] table[x=v,y=n]{data/gates.dat};\addplot[black!60,dashed] table[x=v,y=p]{data/gates.dat};\legend{$m$,$h$,$n$,$p$}\end{axis}
+\begin{axis}[at={(c.east)},anchor=west,xshift=13mm,width=.255\textwidth,height=.2\textwidth,xlabel={$I$ (\si{\micro A\per cm^2})},ylabel={rate (Hz)},xmin=0,xmax=12,title={(d) $f$--$I$ curve},title style={font=\small,yshift=-1ex},tick label style={font=\scriptsize},label style={font=\scriptsize},legend style={font=\scriptsize,draw=none,fill=none,at={(.02,.98)},anchor=north west,inner sep=0pt}]
+\addplot[black!45,dashed] table[x=i,y=first]{data/fi.dat};\addplot[cBlue] table[x=i,y=last]{data/fi.dat};\legend{first interval,last interval}\end{axis}
+\end{tikzpicture}
+\caption{The ion-channel neuron of \cref{eq:hh}, computed with the released engine. (a) Tonic firing with spike-frequency adaptation. (b) Sodium activation $m$, sodium inactivation $h$ and potassium activation $n$ through one spike. (c) Steady-state gating. (d) Rate from the first and last inter-spike intervals of a \SI{1}{s} step; the gap between the curves is adaptation.}\label{fig:hh}
+\end{figure*}
+
+\subsection{Optional physiology}\label{sec:physio}
+Each mechanism below is a switch, off by default.
+
+\subsubsection{Cell types} Inhibitory cells can be fast-spiking interneurons \cite{pospischil2008,markram2004}: $g_{\rm Kd}=10$, $g_{\rm L}=0.15$ and $g_{\rm M}=0$ (\si{mS\per cm^2}).
+
+\subsubsection{Conductance synapses} Current injection is replaced by
+\begin{multline}
+I_{\rm syn}=g_A(E_A-V)+g_N\,\mathcal M(V)(E_N-V)+g_G(E_G-V),\\
+\mathcal M(V)=\Big(1+\tfrac{[\mathrm{Mg}^{2+}]}{3.57}e^{-0.062V}\Big)^{-1},
+\end{multline}
+with the magnesium block of Jahr and Stevens \cite{jahr1990} (see \cite{paoletti2013}), $E_A=E_N=0$, $E_G=\SI{-80}{mV}$ and $\tau_{A,N,G}=(5,100,10)\,\si{ms}$.
+
+\subsubsection{Short-term plasticity} With resources $R$ and use $U$ \cite{tsodyks1997,markram1998}, between spikes $\dot R=(1-R)/\tau_{\rm rec}$ and $\dot U=(U_0-U)/\tau_{\rm fac}$; at a spike,
+\begin{equation}
+U\leftarrow U+U_0(1-U),\qquad \eta=UR,\qquad R\leftarrow R-\eta,
+\end{equation}
+where the efficacy is scaled by $\eta/U_0$. Excitatory synapses depress ($U_0=0.5$ held constant, $\tau_{\rm rec}=\SI{800}{ms}$); inhibitory ones facilitate ($U_0=0.03$, $\tau_{\rm rec}=100$, $\tau_{\rm fac}=\SI{1000}{ms}$).
+
+\subsubsection{Quantal release} Following del Castillo and Katz \cite{delcastillo1954,branco2009}, an edge has $n$ sites, each releasing with probability $p$:
+\begin{equation}\label{eq:quantal}
+\tilde w=\frac{w}{np}\,Q,\qquad Q\sim\mathrm{Bin}(n,p).
+\end{equation}
+
+\subsubsection{Dendrite} A two-compartment cell \cite{pinsky1994} receives input on a passive dendrite of area share $1-\pi_s$:
+\begin{align}
+C_m\dot V_d&=I_{\rm in}-g_L(V_d-E_L)-\tfrac{g_c}{1-\pi_s}(V_d-V_s),\\
+C_m\dot V_s&=-I_{\rm ion}(V_s)-\tfrac{g_c}{\pi_s}(V_s-V_d).
+\end{align}
+
+\subsubsection{Gap junctions and noise} Inhibitory cells closer than 150 units are electrically coupled \cite{gibson1999,connors2004}, $I_{{\rm gap},k}=\sum_{k'}g_{\rm gap}(V_{k'}-V_k)$, and membrane noise \cite{faisal2008,stein2005} adds $\sigma_V\sqrt{\Delta t}\,\mathcal N(0,1)$ per substep.
+
+\subsubsection{Conduction, energy and tissue} Activity-dependent myelination \cite{fields2015,waxman1980} scales $c$ by $\mu_{ij}\in[1,10]$ with $\dot\mu_{ij}\propto r_i$. An energy budget uses $E=\SI{3.84e8}{}\sum_i n_i+\SI{1.64e5}{}\sum_i n_ik_i^{\rm out}$ ATP per image \cite{attwell2001}, for $n_i$ spikes and fan-out $k_i^{\rm out}$. Blood supply \cite{attwell2010}, astrocytic domains \cite{volterra2005}, sleep-like downscaling \cite{tononi2006} and a diffusing growth factor \cite{harris1997},
+\begin{equation}
+\partial_t c=D\nabla^2c-\gamma c+\textstyle\sum_i|\delta_i|r_i\,\boldsymbol\delta_D(\vx-\vx_i),
+\end{equation}
+are also available ($\boldsymbol\delta_D$ is the Dirac distribution).
+
+\subsection{Readout}
+Answer neurons integrate without firing. The logit of class $k$ is its time-averaged normalised charge,
+\begin{equation}\label{eq:readout}
+\ell_k=\frac{\beta}{T}\sum_{t=1}^{T}\frac{V_k(t)-E_r}{\Delta V},\quad \beta=5,\ \Delta V=\SI{15}{mV}.
+\end{equation}
+
+\section{Learning}\label{sec:learning}
+\subsection{Surrogate-gradient versions (dev-1 to dev-12)}
+Early versions minimise cross-entropy by backpropagation through all ticks, replacing $\Theta'$ with the fast sigmoid \cite{zenke2018,neftci2019}
+\begin{equation}\label{eq:surr}
+\Theta'(v)\approx h(v)=\frac{1}{(1+\kappa|v|)^{2}},\qquad v=\frac{V-\vartheta-A}{\Delta V},
+\end{equation}
+with $\kappa=5$ from dev-5 onward, using Adam \cite{kingma2014}. In dev-12 only the weights into the answer neurons, biases and thresholds (and, through them, positions and widths) are trained: input weights are random and fixed and $V_0\!\to\!V_1$ strengths depend on distance alone.
+
+\subsection{Three-factor rule (dev-13)}
+Dev-13 uses no temporal backpropagation. Let $r_i=T^{-1}\sum_tS_i(t)$. The answer neurons receive the teaching signal
+\begin{equation}\label{eq:teach}
+\delta_k=\mathbf 1[k=y]-\softmax(\boldsymbol\ell)_k .
+\end{equation}
+A neuron's synapses are eligible only near its firing point, a voltage-dependent gate reminiscent of NMDA receptors \cite{paoletti2013}:
+\begin{equation}\label{eq:gate}
+g_i=\frac1T\sum_{t=1}^{T}h\!\left(\frac{V_i(t)-\vartheta_i-A_i(t)}{\Delta V}\right).
+\end{equation}
+For ion-channel cells the argument is the tick-mean of $\min(V,\SI{-40}{mV})$ relative to \SI{-55}{mV}, in units of $\Delta V$. The \emph{need} is passed back once, layer by layer, like a retrograde trophic signal \cite{levimontalcini1987,harris1997}:
+\begin{align}
+\hat\delta_i&=g_i\sum_{j:(i,j)\in\mathcal E,\ l(j)>l(i)}e_{ij}\,\delta_j,\label{eq:need}\\
+\delta_i&=\hat\delta_i-\avg{\hat\delta_i}.\label{eq:centre}
+\end{align}
+\Cref{eq:centre} plays the role of the sliding threshold in BCM theory \cite{bienenstock1982}. All plasticity follows from one surrogate objective in which $r$ and $\delta$ are held constant:
+\begin{equation}\label{eq:J}
+J=\Big\langle\sum_{(i,j)\in\mathcal E}\delta_j\,e_{ij}\,r_i\Big\rangle+\Big\langle\sum_{i\in V_0}\delta_i\sum_p\xi_pa_{pi}\phi_{pi}\Big\rangle .
+\end{equation}
+\subsubsection{Synapses} Since $e_{ij}=s_i|w_{ij}|$ on plastic edges,
+\begin{equation}\label{eq:dw}
+\frac{\partial J}{\partial w_{ij}}=s_i\,\sgn(w_{ij})\,\avg{\delta_j\,r_i}:
+\end{equation}
+presynaptic rate, postsynaptic gate (inside $\delta_j$) and error form the three factors \cite{fremaux2016,gerstner2018}.
+\subsubsection{Field widths} With $\rho_{pi}=\norm{\vq_p-\vy_i}$,
+\begin{equation}\label{eq:dom}
+\frac{\partial J}{\partial\omega_i}=\Big\langle\delta_i\sum_p\xi_pa_{pi}\phi_{pi}\frac{\rho_{pi}^2}{\sigma_i^2}\Big\rangle .
+\end{equation}
+Weights and widths are updated by Adam ($\eta=0.006$, cosine decay, nine epochs).
+\subsubsection{Homeostasis} Intrinsic excitability \cite{desai1999,turrigiano1998,marder2006,triesch2007} holds the mean rate near $r^*=\SI{20}{Hz}$:
+\begin{equation}\label{eq:homeo}
+b_i\leftarrow b_i+\zeta\,(r^*-\avg{r_i}),\qquad\zeta=0.5,
+\end{equation}
+with rates in spikes per ms.
+
+\subsection{What is and is not local}\label{sec:locality}
+The rule needs no unrolled computation graph, and each hop of \cref{eq:need} uses one synapse and its two ends. It is nevertheless \emph{not} free of the weight-transport problem \cite{grossberg1987,crick1989}: the backward hop uses the forward strength $e_{ij}$. Unrolling \cref{eq:need} without \cref{eq:centre} gives
+\begin{equation}\label{eq:unroll}
+\boldsymbol\delta_l=\mathbf G_l\mathbf E_{l}\boldsymbol\delta_{l+1}=\Big(\prod_{m=l}^{L-1}\mathbf G_m\mathbf E_m\Big)\boldsymbol\delta_L
+\end{equation}
+for a strictly layered graph, with $\mathbf G_m=\mathrm{diag}(g_i)$ and $[\mathbf E_m]_{ij}=e_{ij}$. This is layerwise error propagation in a static rate model whose activation derivative is the empirical gate. We therefore describe dev-13 as free of backpropagation \emph{through time} and of automatic differentiation through the dynamics, not as free of error propagation. Before \cref{eq:centre} was introduced, the first-layer position signal had cosine alignment \num{0.88} with the exact surrogate gradient in an initial check and stayed between \num{0.4} and \num{0.8} during training (seed 1, MNIST). Alignment of the centred rule has not been measured.
+
+\section{Movement and Rewiring}\label{sec:movement}
+\subsection{The learning force}
+The gradient of $J$ on a first-layer neuron has a retinal and a wiring part:
+\begin{multline}\label{eq:g0}
+\nabla_{\vy_i}J=\frac{1}{\sigma_i^2}\Big\langle\delta_i\sum_p\xi_pa_{pi}\phi_{pi}(\vq_p-\vy_i)\Big\rangle\\+\frac{1}{\lambda^2}\sum_{j\in V_1}\avg{\delta_jr_i}e_{ij}(\vy_j-\vy_i),\quad i\in V_0,
+\end{multline}
+and on a second-layer neuron only the latter,
+\begin{equation}\label{eq:g1}
+\nabla_{\vy_j}J=\frac1{\lambda^2}\sum_{i\in V_0}\avg{\delta_jr_i}e_{ij}(\vy_i-\vy_j).
+\end{equation}
+The force is rescaled so that its mean magnitude is $\eta_F$ times the mean initial mechanical force $F_0$:
+\begin{equation}\label{eq:push}
+\vF^{\rm learn}_i=\eta_FF_0\,\frac{\nabla_{\vx_i}J}{N^{-1}\sum_k\norm{\nabla_{\vx_k}J}} .
+\end{equation}
+\begin{remark}\label{rem:x} In dev-13 $\partial J/\partial x=0$: \cref{eq:field,eq:reach} depend on $(y,z)$ only. Learning acts in the retinal plane, and motion along $x$ comes only from repulsion and collisions.\end{remark}
+
+\subsection{Mechanics}
+Bodies have relative mass $m_i=\max(|b_i|/b_i^{0},10^{-2})$, where $b_i^0$ is the initial bias range, and radius $R_i=R_{\max}(m_i/m_{\rm ref})^{1/3}$. Personal space is a short-range repulsion,
+\begin{equation}\label{eq:rep}
+\vF^{\rm rep}_i=\sum_{j\ne i}q\Big(\frac1{d_{ij}^2}-\frac1{R_c^2}\Big)\frac{\vx_i-\vx_j}{d_{ij}}\,\mathbf 1[d_{ij}<R_c],
+\end{equation}
+$q=3000$, $R_c=300$, with $d_{ij}$ floored at contact inside the bracket. With force scale $\alpha$, drag $\gamma_d=0.05$ and $\Delta t=1$ step, motion is semi-implicit:
+\begin{align}\label{eq:newton}
+\vel_i&\leftarrow(1-\gamma_d)\Big[\vel_i+\alpha\,s(\tau)\frac{\vF_i}{m_i}\Big],\quad\vx_i\leftarrow\vx_i+\vel_i,\\
+s(\tau)&=0.05+0.95e^{-\tau/0.2},\label{eq:settle}
+\end{align}
+where $\tau\in[0,1]$ is training progress and \cref{eq:settle} is a critical period \cite{hubel1970}. Connections exert no pull in dev-13. A speed cap is the only non-physical rule.
+
+\subsection{Exact collisions}
+Within a step, events are processed in time order as in event-driven molecular dynamics \cite{alder1959}, rather than by overlap penalties as in discrete-element models \cite{cundall1979,chung2011}. For relative position $\mathbf d$ and velocity $\vu$, contact solves
+\begin{equation}\label{eq:toi}
+(\vu\!\cdot\!\vu)t^2+2(\mathbf d\!\cdot\!\vu)t+\mathbf d\!\cdot\!\mathbf d-(R_1+R_2)^2=0,
+\end{equation}
+whose smallest non-negative root is the impact time,
+\begin{equation}
+t^*=\frac{-\mathbf d\!\cdot\!\vu-\sqrt{(\mathbf d\!\cdot\!\vu)^2-\norm{\vu}^2(\norm{\mathbf d}^2-(R_1+R_2)^2)}}{\norm{\vu}^2}.
+\end{equation}
+Along the contact normal $\vn$, with restitution $\epsilon=0.8$,
+\begin{equation}\label{eq:impulse}
+\iota=-\frac{(1+\epsilon)(\vu\!\cdot\!\vn)}{1/m_1+1/m_2},\quad \vel_1\!\leftarrow\!\vel_1-\tfrac{\iota}{m_1}\vn,\ \vel_2\!\leftarrow\!\vel_2+\tfrac{\iota}{m_2}\vn.
+\end{equation}
+Walls reflect with the same $\epsilon$, first-layer neurons also bounce at the image border, and a first contact between unconnected cells creates a synapse from the faster to the slower.
+
+\subsection{Guided structural plasticity}
+Growth follows activity, need and distance:
+\begin{equation}\label{eq:grow}
+G_{ij}=r_i\,\avg{|\delta_j|}\,e^{-\norm{\vx_i-\vx_j}/150},\quad (i,j)\notin\mathcal E,
+\end{equation}
+over neighbouring layers. The top $M=\mathrm{round}\big(\sum_i\min\{0.15\,s(\tau)r_i,1\}\big)$ candidates are added with $w=0$, as in \cite{evci2019}, and the $M$ smallest $|w|$ older than 40 steps are removed, never a neuron's last input or output. Old edges with $|w|$ above the median are consolidated \cite{holtmaat2009}. The edge count is thus approximately conserved.
+
+\begin{algorithm}[t]\small
+\caption{One dev-13 training step}\label{alg}
+\KwIn{batch $\{(\mathbf p,y)\}$, state $(\vx,\vel,w,\omega,b,\mathcal E)$}
+run \cref{eq:drive,eq:syn,eq:alif,eq:spike,eq:adapt} (or \cref{eq:hh}) for $T$ ticks\;
+compute $\boldsymbol\ell,\mathbf r,\mathbf g$; teaching signal \cref{eq:teach}\;
+\For{$l=L-1,\dots,0$}{$\hat\delta\leftarrow$\cref{eq:need}; $\delta\leftarrow$\cref{eq:centre}}
+$w,\omega\leftarrow$ Adam ascent on $J$ by \cref{eq:dw,eq:dom}\;
+$b\leftarrow$ \cref{eq:homeo}\;
+grow and prune by \cref{eq:grow}\;
+$\vF\leftarrow\vF^{\rm learn}+\vF^{\rm rep}$; integrate \cref{eq:newton} with exact collisions\;
+\end{algorithm}
+
+\section{Analysis}\label{sec:theory}
+\begin{proposition}[Covariance form]\label{prop:cov} Under \cref{eq:centre}, for every hidden receiver $j$, $\avg{\delta_jr_i}=\Cov_{\mathcal B}(\hat\delta_j,r_i)$. The update is invariant to $\hat\delta_j\mapsto\hat\delta_j+c_j$ and vanishes for a sender whose rate is constant over the batch.\end{proposition}
+\begin{proof}$\avg{(\hat\delta_j-\avg{\hat\delta_j})r_i}=\avg{\hat\delta_jr_i}-\avg{\hat\delta_j}\avg{r_i}$. The two consequences are immediate.\end{proof}
+\begin{corollary} The retinal force in \cref{eq:g0} is $\sigma_i^{-2}\sum_pa_{pi}\phi_{pi}(\vq_p-\vy_i)\Cov_{\mathcal B}(\hat\delta_i,\xi_p)$ at fixed position. A pixel of constant intensity exerts no force.\end{corollary}
+The corollary explains an empirical failure. Without centring, the mean need multiplies the mean image, so fields drift to the bright centre: first-layer spread fell from 8.7 to 4.7 pixels and accuracy decayed to 61--\SI{67}{\percent}. Centring restored \SI{86.15}{\percent} moving against \SI{83.9}{\percent} frozen (seed 1).
+
+\begin{proposition}[Gates stay physical]\label{prop:rl} For any $\Delta t>0$ and any voltage trajectory, \cref{eq:rl} maps $[0,1]$ into $[0,1]$.\end{proposition}
+\begin{proof} With $\theta=e^{-(\alpha+\beta)\Delta t}\in(0,1)$, $x^{k+1}=(1-\theta)x_\infty+\theta x^k$ is a convex combination of points of $[0,1]$, since $\alpha,\beta>0$.\end{proof}
+
+\begin{proposition}[Collisions]\label{prop:coll} \Cref{eq:impulse} conserves momentum, gives $\vu^+\!\cdot\vn=-\epsilon\,\vu\!\cdot\!\vn$, and changes kinetic energy by
+\begin{equation}
+\Delta K=-\tfrac12\mu(1-\epsilon^2)(\vu\!\cdot\!\vn)^2\le0,\qquad\mu=\frac{m_1m_2}{m_1+m_2}.
+\end{equation}\end{proposition}
+\begin{proof} The impulses are equal and opposite. The relative normal velocity changes by $\iota/\mu=-(1+\epsilon)\vu\!\cdot\!\vn$. Only the relative normal energy $\tfrac12\mu(\vu\!\cdot\!\vn)^2$ changes, by the factor $\epsilon^2$.\end{proof}
+
+\begin{proposition}[Drag]\label{prop:drag} Under constant acceleration $\mathbf a$ and no contact, \cref{eq:newton} converges geometrically with ratio $1-\gamma_d$ to $\vel^*=\mathbf a(1-\gamma_d)/\gamma_d$. For $\gamma_d=0.05$ the memory is $-1/\ln0.95\approx19.5$ steps.\end{proposition}
+\begin{proof} $\vel\mapsto(1-\gamma_d)(\vel+\mathbf a)$ is affine with the stated slope and fixed point.\end{proof}
+
+\Cref{eq:rep} is conservative outside contact: $\vF^{\rm rep}=-\nabla U$ with
+\begin{equation}
+U=\sum_{i<j}q\Big(\frac1{d_{ij}}+\frac{d_{ij}}{R_c^2}-\frac2{R_c}\Big)\mathbf 1[d_{ij}<R_c],
+\end{equation}
+which is $C^1$ at $R_c$. In the continuous-time, fixed-mass, fixed-$J$ limit the movement subsystem is a damped flow with Lyapunov function
+\begin{equation}
+\mathcal H=\tfrac12\textstyle\sum_im_i\norm{\vel_i}^2+\alpha s\,(U-\nu J),\quad\dot{\mathcal H}=-c_d\textstyle\sum_im_i\norm{\vel_i}^2,
+\end{equation}
+between impacts, for continuous drag rate $c_d$ and constant $s$ and $\nu$; by \cref{prop:coll} impacts can only lower it. The trained system does not satisfy these premises: $J$ depends on $\delta$ and $r$, which change every step, and $\nu$ is renormalised by \cref{eq:push}. The identity is thus motivation, not a convergence proof.
+
+\begin{proposition}[Homeostatic stability]\label{prop:homeo} If $r(b)$ is differentiable at a fixed point $r(b^*)=r^*$, \cref{eq:homeo} is locally asymptotically stable when $0<\zeta\,r'(b^*)<2$.\end{proposition}
+\begin{proof}The linearisation has multiplier $1-\zeta r'(b^*)$.\end{proof}
+
+\begin{proposition}[Release noise]\label{prop:q} \Cref{eq:quantal} is unbiased, with coefficient of variation
+\begin{equation}\label{eq:cv}
+\mathrm{CV}=\frac{\sqrt{\Var\tilde w}}{\E\tilde w}=\sqrt{\frac{1-p}{np}}.
+\end{equation}\end{proposition}
+\begin{proof}$\E Q=np$ and $\Var Q=np(1-p)$.\end{proof}
+
+\subsubsection{Cost} A tick costs $\mathcal O(N n_{\rm sub}+\sum_iS_ik_i^{\rm out})$, where $n_{\rm sub}$ is 1 (integrate-and-fire) or 40 (ion channels); repulsion is $\mathcal O(N^2)$ at this size. Profiling attributes \SI{97}{\percent} of ion-channel training time to the substeps.
+
+\section{NEXUS-3D}\label{sec:nexus}
+Aggregate accuracy cannot show whether shape is learned. NEXUS-3D \cite{nexus3d} replays recorded runs of any spatially driven network in a browser (\cref{fig:nexus}). It shows per-millisecond membrane charge and spikes, force vectors, collisions, growth and pruning, learning curves, and several runs side by side. A run is a manifest plus flat little-endian arrays (positions, edges, weights, spikes, resultants, contacts), so it is independent of SPARC's internals.
+
+\begin{figure*}[t]\centering
+\includegraphics[width=.193\textwidth]{figures/nexus_start.png}\hfill\includegraphics[width=.193\textwidth]{figures/nexus_end.png}\hfill\includegraphics[width=.193\textwidth]{figures/nexus_fire.png}\hfill\includegraphics[width=.193\textwidth]{figures/nexus_rewire.png}\hfill\includegraphics[width=.193\textwidth]{figures/nexus_force.png}
+\caption{NEXUS-3D views of one recorded MNIST run (SPARC-dev-3, surrogate gradients; an earlier version than dev-13). Left to right: initial layout; layout after three epochs; spikes at one tick; grown (white) and pruned (orchid) connections; resultant forces coloured by speed. Blue: exposed layers; red: hidden layers.}\label{fig:nexus}
+\end{figure*}
+
+\section{Experimental Protocol}\label{sec:protocol}
+\subsection{Version names}\label{sec:names}
+\emph{SPARC-dev-$N$}, or dev-$N$, is the $N$-th development version of the model; each is a tested change to an earlier one (\cref{tab:versions}). The number records order, not quality: dev-10 is the last version built for accuracy, whereas dev-11 to dev-13 restrict what the weights can do so that position must carry more of the learning, and are less accurate than dev-10 by design. \emph{Frozen} denotes the matching control. Dev-10 is therefore the version compared with standard models (\cref{tab:final}), and dev-12 and dev-13 the versions used to test movement (\cref{tab:main}). Dev-13 was not run on the official test splits, so no dev-13 result belongs in \cref{tab:final}. Dev-14 is a candidate, not a confirmed version.
+
+\emph{SPARC-$M$}, without ``dev'', is reserved for formal releases. When a development version is released the dev tag is dropped and it takes the next release number, so release numbers are independent of development numbers: the first release will be SPARC-1 whichever dev-$N$ it comes from, followed by SPARC-2 and so on. \emph{No version has been formally released}, so every result here belongs to a development version. Dev-9 was labelled SPARC-1 for a short time during development and the label was withdrawn. Lower-case identifiers in the repository, such as \texttt{sparc-9}, are internal and carry the development number: this one denotes dev-9, not a release.
+\begin{table}[t]\centering\small\setlength{\tabcolsep}{4pt}
+\caption{Versions named in this paper. SG: surrogate gradients.}\label{tab:versions}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{.60\columnwidth}l@{}}\toprule
+Version&Main change&Training\\\midrule
+dev-1&spiking bodies, collisions, growth and pruning&SG\\
+dev-2&guided rewiring, learned movement&SG\\
+dev-3&faster conduction, voltage readout&SG\\
+dev-8&larger batches (256)&SG\\
+dev-9&distance no longer weakens signals; 50\% initial wiring; nine epochs&SG\\
+dev-10&dev-9 with early stopping&SG\\
+dev-11&moving receptive fields&SG\\
+dev-12&only readout synapses trained&SG\\
+dev-13&three-factor rule, centred need&local\\
+dev-13 + HH&ion-channel neurons, push 4&local\\
+dev-14$^\ast$&move--lock cycles on dev-13 + HH&local\\\bottomrule
+\multicolumn{3}{@{}l}{\footnotesize$^\ast$candidate. ``local'': \cref{eq:J}; see \cref{sec:locality} for its limits.}
+\end{tabular}\end{table}
+
+\subsection{Data, controls and statistics}
+\subsubsection{Data} Five primary sets: MNIST \cite{lecun1998}, Fashion-MNIST \cite{xiao2017}, KMNIST \cite{clanuwat2018}, OrganAMNIST \cite{yang2023} and greyscale CIFAR-10 \cite{krizhevsky2009}, all $28\times28$. Each uses the same fixed draw of \num{42000} images, \num{40000} for training and \num{2000} held out. Seven more (EMNIST letters \cite{cohen2017}, SVHN \cite{netzer2011} and five MedMNIST sets \cite{yang2023}) enter the wide comparisons. The final benchmark uses official test splits with validation-based early stopping.
+\subsubsection{Control} The \emph{frozen} control has the same architecture, seed and learning rule, but no motion and no growth or pruning. The moving-minus-frozen edge therefore measures movement \emph{and} rewiring together.
+\subsubsection{Baselines} Dense, convolutional \cite{lecun1998}, gated recurrent \cite{cho2014} and spiking networks; logistic regression \cite{cox1958}; linear support vector machines \cite{cortes1995}; nearest neighbours \cite{cover1967}; random forests \cite{breiman2001}; and gradient boosting \cite{friedman2001}. Networks use PyTorch \cite{paszke2019} and the tree ensembles scikit-learn \cite{pedregosa2011}; SPARC engines use Numba \cite{lam2015} and NumPy \cite{harris2020}.
+\subsubsection{Statistics} Seeds change initialisation and batch order, not the data split. For each dataset we report the paired difference over five seeds, its Student-$t$ \SI{95}{\percent} interval ($\nu=4$), and Holm-adjusted $p$-values \cite{holm1979} over the five sets. Across all pairs we give an exact two-sided sign test and a hierarchical bootstrap \cite{efron1979} (datasets, then seeds; \num{20000} draws). Five seeds and five datasets are small samples \cite{bouthillier2021}, and pairs sharing a dataset are not independent, so the pooled sign test is descriptive.
+\subsubsection{Single-run results} Ion-channel studies use MNIST seed 1 unless stated. With \num{2000} held-out images, the binomial standard error at \SI{87.8}{\percent} is
+\begin{equation}
+\mathrm{SE}=\sqrt{0.878\times0.122/2000}=\SI{0.73}{\percent},
+\end{equation}
+before seed variance. Push strength and other settings were chosen on these same held-out images, so single-run figures are optimistic and exploratory.
+
+\section{Results}\label{sec:results}
+\subsection{Movement helps when weights cannot do the work}
+\begin{table*}[t]\centering\small
+\caption{Moving versus frozen, held-out accuracy (\%), five datasets $\times$ five seeds, nine epochs. Mean $\pm$ sample s.d.; $\Delta$: paired difference with \SI{95}{\percent} CI; $p_{\rm H}$: Holm-adjusted paired $t$-test. Per-seed values: \texttt{history.csv} \cite{sparccode}.}\label{tab:main}
+\begin{tabular}{@{}l ccc c ccc c@{}}\toprule
+&\multicolumn{4}{c}{dev-12: readout learned by surrogate gradient}&\multicolumn{4}{c}{dev-13: three-factor rule}\\\cmidrule(lr){2-5}\cmidrule(l){6-9}
+Dataset&Moving&Frozen&$\Delta$ [95\% CI]&$p_{\rm H}$&Moving&Frozen&$\Delta$ [95\% CI]&$p_{\rm H}$\\\midrule
+MNIST&73.92$\pm$3.09&59.52$\pm$3.71&+14.40 [11.47, 17.33]&.0007&85.75$\pm$0.68&84.44$\pm$0.66&+1.31 [0.20, 2.42]&.061\\
+Fashion&73.42$\pm$1.54&66.43$\pm$1.87&+6.99 [6.07, 7.91]&.0002&79.80$\pm$0.31&79.06$\pm$0.71&+0.74 [$-$0.09, 1.57]&.069\\
+KMNIST&61.55$\pm$3.73&46.60$\pm$2.95&+14.95 [10.19, 19.71]&.0020&74.66$\pm$0.60&69.16$\pm$0.73&+5.50 [4.02, 6.98]&.0025\\
+OrganA&54.33$\pm$1.82&44.41$\pm$3.98&+9.92 [6.58, 13.26]&.0020&64.67$\pm$0.97&58.26$\pm$2.27&+6.41 [2.75, 10.07]&.025\\
+CIFAR-10&25.97$\pm$0.53&21.60$\pm$1.08&+4.37 [3.10, 5.64]&.0020&28.39$\pm$0.41&23.65$\pm$1.12&+4.74 [3.45, 6.03]&.0025\\\midrule
+Average&57.84&47.71&\textbf{+10.13}&&66.65&62.91&\textbf{+3.74}&\\
+Pairs won&\multicolumn{4}{c}{25/25 (sign test $p=6\times10^{-8}$); bootstrap CI [6.5, 13.8]}&\multicolumn{4}{c}{24/25 ($p=1.5\times10^{-6}$); bootstrap CI [1.7, 5.8]}\\\bottomrule
+\end{tabular}\end{table*}
+\Cref{tab:main} gives the central result. In dev-12 the only trained weights feed the readout, and movement with rewiring adds \num{10.1} points on average, positive in every pair. In dev-13 accuracy rises by \num{8.8} points over dev-12 while the edge shrinks to \num{3.7}. It is clear on KMNIST, OrganA and CIFAR-10; on MNIST and Fashion the adjusted tests do not reach \num{0.05}. Treating datasets as the unit of replication gives a mean edge of \num{3.74} with $t$-interval [0.57, 6.91].
+
+\begin{figure}[t]\centering
+\begin{tikzpicture}\begin{axis}[ybar,width=\columnwidth,height=.6\columnwidth,bar width=6pt,ylabel={edge: moving $-$ frozen (points)},symbolic x coords={dev-1,dev-2,dev-8,dev-9,dev-10,dev-11,dev-12,dev-13},xtick=data,x tick label style={rotate=35,anchor=east,font=\scriptsize},tick label style={font=\scriptsize},label style={font=\scriptsize},nodes near coords={\pgfmathprintnumber[fixed,precision=2]{\pgfplotspointmeta}},nodes near coords style={font=\tiny},ymin=-14,ymax=13,extra y ticks={0},extra y tick style={grid=major}]
+\addplot[fill=cRed!70,draw=cRed] coordinates{(dev-1,-11.1)(dev-2,-0.6)(dev-8,-0.08)(dev-9,0.22)(dev-10,-0.16)(dev-11,0.46)(dev-12,10.13)(dev-13,3.74)};\end{axis}\end{tikzpicture}
+\caption{The edge across versions. dev-1 and dev-2: MNIST, three seeds (dev-2 against dev-1's control); dev-8 and dev-10: twelve datasets, three seeds; others: five datasets, five seeds. Versions differ in many ways, and dev-11's control lacked the bouncing edge.}\label{fig:edge}\end{figure}
+\Cref{fig:edge} shows the development path. Undirected physics harmed dev-1 by \num{11.1} points. Once force followed the learning signal the harm disappeared, but from dev-2 to dev-11 movement added almost nothing: fully plastic weights compensate for any layout. This suggests that \emph{movement and weight plasticity are partial substitutes}, with geometry mattering most when it carries information the weights cannot.
+
+\subsection{Against standard models}
+\begin{table*}[t]\centering\footnotesize\setlength{\tabcolsep}{3.6pt}
+\caption{Final benchmark: official test accuracy (\%), SPARC-dev-10, the last version built for accuracy (surrogate gradients, all weights trained; see \cref{sec:names}). Three seeds, except CNN and GRU (two) and boosting and $k$NN (one).}\label{tab:final}
+\begin{tabular}{@{}lccccccccccccc@{}}\toprule
+Model&MNIST&Fash.&KMN.&Letters&SVHN&CIFAR&OrgA&OrgC&Retina&Blood&Skin&Pneu.&Avg\\\midrule
+Small CNN&99.1&89.3&94.0&93.4&87.1&57.8&81.4&82.8&66.9&84.3&66.9&85.5&\textbf{82.4}\\
+GRU (rows)&98.6&89.7&92.1&93.0&86.6&50.3&75.3&78.7&63.5&78.6&67.0&87.1&80.0\\
+Gradient boosting&97.7&89.4&87.6&84.7&70.2&45.1&82.1&84.6&56.8&85.6&69.2&83.3&78.0\\
+Dense 121--36&97.7&88.9&89.2&90.1&83.0&45.0&71.4&74.6&61.5&78.5&69.6&86.5&78.0\\
+Dense 784--128&97.9&89.1&89.0&89.4&83.6&44.6&71.8&74.8&60.4&78.5&69.1&86.4&77.9\\
+Random forest&96.9&87.5&85.5&88.4&69.9&41.2&79.2&82.9&58.1&81.1&69.7&84.2&77.1\\
+SPARC-dev-10 frozen&97.5&88.3&87.0&86.6&80.3&40.8&72.1&73.4&60.4&77.0&68.3&85.0&76.4\\
+\textbf{SPARC-dev-10}&97.6&87.8&86.9&86.3&80.2&40.8&71.4&73.9&59.4&76.8&68.5&85.3&\textbf{76.2}\\
+Spiking net 121--36&96.8&86.9&86.0&87.3&65.0&25.4&71.9&73.8&53.2&76.2&67.4&85.8&73.0\\
+5 nearest neighbours&96.8&85.4&91.0&86.5&50.4&30.7&51.1&54.4&43.5&70.0&66.8&82.2&67.4\\
+Logistic regression&92.4&84.3&70.1&72.4&23.5&30.3&62.8&67.2&36.9&68.5&67.1&86.5&63.5\\
+Linear SVM&92.2&84.1&69.3&69.5&21.7&29.1&60.2&65.5&37.0&67.5&66.9&85.8&62.4\\\bottomrule
+\end{tabular}\end{table*}
+\Cref{tab:final} reports the last version trained to compete on accuracy. SPARC-dev-10 is eighth of twelve: \num{6.1} points below a small CNN and \num{1.8} below a dense network of its shape, but \num{3.3} above a conventional spiking network of that shape. Movement contributes nothing there ($-0.16$). In an earlier held-out comparison of fifteen models on the same twelve sets (three epochs), SPARC-dev-8 was tenth (\SI{76.5}{\percent}; gradient boosting led with \SI{83.4}{\percent}). Dev-13 deliberately gives up accuracy to isolate geometry, and at \SI{66.7}{\percent} on the five sets it is far below the baselines. \emph{No version of SPARC yet beats the strongest baselines.}
+
+\subsection{Ion channels}
+Replacing integrate-and-fire by \cref{eq:hh} and lowering the push $\eta_F$ from 64 to 4 gave \SI{87.8}{\percent} moving and \SI{84.3}{\percent} frozen on MNIST seed 1. Three moving seeds gave 87.8, 86.65 and \SI{83.75}{\percent} (mean \num{86.07}); frozen controls for seeds 2 and 3 have not been run, so the ion-channel edge rests on one pair. Push 64 and 16 gave 83.3 and \SI{84.55}{\percent}. Training takes about \SI{110}{s} per epoch.
+
+\begin{table}[t]\centering\small
+\caption{Physiology switched on one at a time (ion channels, MNIST seed 1, nine epochs, one run each; baseline \SI{87.8}{\percent}). With SE $\approx0.73$ on one seed, differences of a point or two are not distinguishable from noise.}\label{tab:ablation}
+\begin{tabular}{@{}l@{\hspace{5pt}}c@{\hspace{9pt}}l@{\hspace{5pt}}c@{}}\toprule
+Mechanism&Acc.&Mechanism&Acc.\\\midrule
+Conductance syn.&87.45&Two-comp.\ dendrite&83.8\\
+Cell turnover 5\%&87.25&Recurrence 0.1&83.6\\
+Blood vessels&86.65&Short-term plast.&83.45\\
+Gap junctions$^\ast$&86.45&Retina (DoG)&82.0\\
+Diffusing factor&86.4&Energy budget&81.95\\
+Finite speed 300&85.9&Release $p{=}.9$$^\ddagger$&81.55\\
+Astrocytes&85.55&Max 12 synapses&77.7\\
+Sleep 0.1&85.05&Release $p{=}.75$$^\ddagger$&74.85\\
+Fast-spiking cells&84.8&Release $p{=}.5$$^\ddagger$&64.95\\
+Membrane noise&84.45&All of batch 1&58.45\\
+Myelination$^\dagger$&84.2&Everything&48.05\\\bottomrule
+\multicolumn{4}{@{}l}{\footnotesize$^\ast$with fast-spiking cells. $^\dagger$with finite speed. $^\ddagger$mean not preserved.}
+\end{tabular}\end{table}
+No mechanism in \cref{tab:ablation} exceeded the baseline in its single run, and the combinations lost far more. Added realism is not free when the rest of the system was tuned without it.
+
+\subsubsection{Release noise follows its coefficient of variation} The ordering of the mean-preserving release runs matches \cref{eq:cv} (\cref{fig:cv}). Doubling the look to \SI{60}{ms} with $p=0.9$, $n=5$ returned \SI{87.8}{\percent}, equal to the noiseless \SI{30}{ms} run: temporal averaging buys back reliability.
+\begin{figure}[t]\centering
+\begin{tikzpicture}\begin{axis}[width=.95\columnwidth,height=.55\columnwidth,xlabel={release $\mathrm{CV}=\sqrt{(1-p)/(np)}$},ylabel={held-out accuracy (\%)},xmin=-.05,xmax=1.08,ymin=58,ymax=92,tick label style={font=\scriptsize},label style={font=\scriptsize}]
+\addplot[only marks,mark=*,cBlue] table[x=cv,y=acc]{data/cv.dat};\addplot[domain=0:1.02,dashed,black!60]{88.96-25.59*x};
+\node[font=\tiny,anchor=south west] at(axis cs:0.01,87.6){no failures};\node[font=\tiny,anchor=south west] at(axis cs:.15,85.8){$p{=}.9,n{=}5$};\node[font=\tiny,anchor=south west] at(axis cs:.32,81.6){$.5,10$};\node[font=\tiny,anchor=south west] at(axis cs:.45,77.3){$.5,5$};\node[font=\tiny,anchor=south east] at(axis cs:.98,63.6){$.5,1$};
+\end{axis}\end{tikzpicture}
+\caption{Accuracy against the predicted release noise for five mean-preserving runs (one seed each, \SI{30}{ms}). Dashed: least-squares line, slope $-25.6$ points per unit CV, $r=-0.997$; with five single-seed points this is descriptive.}\label{fig:cv}\end{figure}
+
+\subsection{Move--lock cycles and the gate table}
+\begin{table}[t]\centering\small
+\caption{Alternating movement and consolidation (ion channels, push 4, tabulated gates, MNIST seed 1, ten epochs, one run each). \emph{Turns}: weights learn only while locked.}\label{tab:cycles}
+\begin{tabular}{@{}lccc@{}}\toprule
+Schedule&Moving&Control&Edge\\\midrule
+Move and learn together&85.4&84.45&+0.95\\
+Move three epochs, lock&85.45&84.45&+1.0\\
+\textbf{Cycles, weights always learn}&\textbf{86.15}&84.45&\textbf{+1.7}\\
+Turns&78.95&81.95&$-$3.0\\
+Turns, push halves&78.8&81.95&$-$3.15\\
+Cycles, adaptive push&83.75&84.45&$-$0.7\\
+Cycles, relative adaptive&84.05&84.45&$-$0.4\\
+Turns, adaptive push&76.65&81.95&$-$5.3\\\bottomrule\end{tabular}\end{table}
+Development separates migration from synaptic refinement \cite{marin2010,hubel1970}. Alternating one epoch of each gave the best schedule in \cref{tab:cycles}; withholding weight learning during movement was harmful, and letting each neuron adapt its own push did not help. Tabulating gate rates (the approach used in NEURON \cite{hines1997}) is \num{2.1} times faster but averaged \SI{85.17}{\percent} at \SI{0.1}{mV} and \SI{85.22}{\percent} at \SI{0.01}{mV}, against \SI{86.07}{\percent} exact, over three seeds.
+
+\section{Discussion}
+\subsubsection{Geometry as a parameter} A position is a compact parameter: two coordinates and a width reshape 784 input sensitivities, where free weights would need 784 values. When weights are frozen, moving that aperture is worth ten points. When weights are free it is redundant at this scale. The prediction is that geometry pays where parameters are scarce, wiring is costly, or data are few, regimes in which brains operate \cite{bullmore2012,sterling}.
+\subsubsection{Relation to position learning by delay} Delay-based work \cite{landsmeer2025,meszaros2025} exploits position for temporal tasks and reports parameter savings. Ours uses static images with effectively constant delay, where position acts as spatial sampling. Combining both is natural, since \cref{eq:delay} is already implemented.
+\subsubsection{Why realism hurt} Mechanisms that inject variance (release, noise) or remove drive (depression, energy limits, synapse caps) lower the signal-to-noise ratio of a \SI{30}{ms} rate estimate, with homeostasis, gain and learning rate tuned without them. Brains counter variance by redundancy and time, as \cref{fig:cv} and the \SI{60}{ms} result suggest. We regard \cref{tab:ablation} as evidence about \emph{tuning order}, not about biology.
+
+\section{Limitations}\label{sec:limits}
+\begin{enumerate}
+\item The edge confounds movement with rewiring; a $2\times2$ factorial control is needed.
+\item Single-run results carry selection bias, as hyperparameters and evaluation shared held-out images.
+\item The rule retains weight transport (\cref{sec:locality}) and uses batch statistics.
+\item Learning forces lie in the retinal plane (\cref{rem:x}); delays are effectively constant.
+\item With 127 neurons and static $28\times28$ images, conclusions may not scale.
+\item Bodies are spheres: there are no axonal or dendritic arbors.
+\item ``Mass'' is $|b_i|$, so homeostasis changes inertia; this is a modelling choice without biological warrant.
+\item The phrase ``without backpropagation'' in earlier project documents is imprecise; \cref{eq:unroll} states the precise claim.
+\end{enumerate}
+
+\section{Future Work}
+\subsection{Neuron shapes}
+Point bodies should become trees. Each branch $b$ would obey the cable equation \cite{rall1959}
+\begin{equation}\label{eq:cable}
+c_m\frac{\partial V}{\partial t}=\frac{1}{2\pi a}\frac{\partial}{\partial s}\!\Big(\frac{\pi a^2}{R_a}\frac{\partial V}{\partial s}\Big)-I_{\rm ion}(V)+I_{\rm syn},
+\end{equation}
+with radius $a(s)$ and Kirchhoff conditions at branch points. Growth cones would climb the same objective,
+\begin{equation}
+\dot{\mathbf c}_b=\chi\frac{\nabla J}{\norm{\nabla J}+\varepsilon}+\chi_c\nabla c+\sqrt{2D_g}\,\boldsymbol\eta(t)-\nabla U_{\rm excl},
+\end{equation}
+with $\boldsymbol\eta$ white noise, subject to a wiring cost
+\begin{equation}
+\mathcal C(\mathcal T)=\sum_{b\in\mathcal T}L_b+\alpha_w\sum_{k}P_k,
+\end{equation}
+where $L_b$ is cable length and $P_k$ the path length to the soma, which reproduces many real arbors \cite{cuntz2010}. Morphology databases \cite{ascoli2007} and generators \cite{yang2024} offer validation. Dendritic computation \cite{poirazi2003,gidon2020,beniaguev2021} suggests that a shaped neuron is itself a small network.
+
+\subsection{Closing the gap to baselines}
+The gap to the dense network of equal shape is \num{1.8} points (dev-10), and to the CNN \num{6.1}. Planned steps, each a single controlled change: (i) give layer 1 several feature channels per location; (ii) learn input weights $a_{pi}$ jointly with fields under \cref{eq:centre}; (iii) test $2\times2$ movement/rewiring controls; (iv) scale $N$ by ten with neighbour lists, making repulsion $\mathcal O(N)$; (v) use temporal datasets where \cref{eq:delay} matters. Success is defined beforehand as a positive paired difference with Holm-adjusted $p<0.05$ against the dense network of equal shape, on at least four of the five sets.
+
+\subsection{Does network shape converge?}\label{sec:shape}
+The question that motivated NEXUS-3D is whether data determine shape. Let $\mathbf X_{d,k}\in\R^{n\times3}$ be the final layout for dataset $d$ and seed $k$.
+\subsubsection{Correspondence-based distance} After removing centroids, the optimal rigid alignment \cite{kabsch1976,gower1975} gives
+\begin{align}
+\rho_K(\mathbf X,\mathbf Y)&=\min_{\mathbf Q\in SO(3)}\frac{1}{\sqrt n}\norm{\mathbf X\mathbf Q-\mathbf Y}_F,\\
+\mathbf Q^*&=\mathbf U\,\mathrm{diag}(1,1,\det\mathbf U\mathbf W^\top)\mathbf W^\top,\ \ \mathbf X^\top\mathbf Y=\mathbf U\boldsymbol\Sigma\mathbf W^\top .\notag
+\end{align}
+\subsubsection{Label-free distance} Neurons are exchangeable within a layer, so we also use the Gromov--Wasserstein distance \cite{memoli2011} on pairwise distances $C^X,C^Y$:
+\begin{equation}
+\mathrm{GW}_2^2=\min_{\Pi\in\mathcal P(\mu,\nu)}\sum_{i,j,k,l}\big(C^X_{ik}-C^Y_{jl}\big)^2\Pi_{ij}\Pi_{kl}.
+\end{equation}
+\subsubsection{Scalar and topological descriptors} The gyration tensor $\mathbf S=n^{-1}\mathbf X^\top\mathbf X$ has eigenvalues $\lambda_1\ge\lambda_2\ge\lambda_3$, from which
+\begin{equation}
+R_g^2=\tr\mathbf S,\qquad\kappa^2=1-3\,\frac{\lambda_1\lambda_2+\lambda_2\lambda_3+\lambda_3\lambda_1}{(\lambda_1+\lambda_2+\lambda_3)^2},
+\end{equation}
+together with persistence diagrams of the Vietoris--Rips filtration \cite{edelsbrunner2002,carlsson2009}.
+\subsubsection{Hypotheses and test} \emph{Convergence}: for one dataset, layouts from different seeds approach each other, $\E\rho(\mathbf X_{d,k},\mathbf X_{d,k'})$ falling below its value under matched random motion. \emph{Data specificity}: within-dataset distances are smaller than between-dataset ones. For $a$ datasets and $M$ runs, the permutation statistic \cite{anderson2001} is
+\begin{equation}
+F=\frac{SS_B/(a-1)}{SS_W/(M-a)},\quad SS_T=\frac1M\sum_{i<j}\rho_{ij}^2,
+\end{equation}
+with $SS_W$ the analogous within-group sum, $SS_B=SS_T-SS_W$, and $p=(1+\#\{F^\pi\ge F\})/(1+N_\pi)$ over label permutations $\pi$. Shared starting layouts and weights are confounds, so initialisations must be varied independently of data order. These analyses have \emph{not} been run; we state them before seeing the outcome.
+
+\section{Conclusion}
+SPARC shows that migration, collision, rewiring and channel-level spiking can be trained together, and that bodily movement improves learning when geometry is the resource a network can spend. It does not yet outperform conventional models, and much of its realism remains a cost. We believe spatial networks will become an important part of computing, and may help to explain why brains have the shapes they do. The tools to test that belief are released with this paper.
+
+\section*{Data and Code Availability}
+Source code, the dated laboratory notebook, raw results and all benchmark flags: \url{https://github.com/maxwelldalrymple/SPARC} \cite{sparccode} (MIT licence). Viewer: \url{https://github.com/maxwelldalrymple/nexus-3d} \cite{nexus3d}. Datasets are public and retain their licences; \texttt{sparc.prepare\_data} downloads and converts them.
+
+\section*{Author Contributions and Use of AI}
+M.D.\ conceived the project and the idea that movement should drive learning, set research direction and design decisions, and supervised the work. Claude Opus 5.5, an AI model developed by Anthropic, wrote most of the software, ran the experiments, analysed the results and drafted this manuscript. Claude Opus 5.5 is listed first at M.D.'s request. An AI system cannot take responsibility for a publication, so accountability for the work rests with M.D. Current arXiv and Nature Portfolio policies do not allow AI systems as authors \cite{arxivai,natureai}; this draft's author line must change before submission to such venues. Listing does not imply endorsement by Anthropic. All numerical results come from the released code and records. 
+
+\section*{Competing Interests}
+Claude Opus 5.5 is a product of Anthropic. M.D.\ declares no competing interests.
+
+\section*{Ethics}
+No human or animal experiments were performed. Medical images come from public, previously released benchmark collections \cite{yang2023}; no clinical use is intended.
+
+\bibliographystyle{unsrtnat}
+\bibliography{refs}
+
+\appendix
+\section{Constants}
+\begin{table}[H]\centering\small\caption{Parameters of the reference models.}\label{tab:const}
+\begin{tabular}{@{}llll@{}}\toprule
+\multicolumn{4}{@{}l}{\emph{Ion channels} \cite{pospischil2008}}\\
+$C_m$&\SI{1}{\micro F\per cm^2}&$V_T$&\SI{-56.2}{mV}\\
+$g_{\rm Na}$&\SI{50}{mS\per cm^2}&$E_{\rm Na}$&\SI{50}{mV}\\
+$g_{\rm Kd}$&\SI{5}{mS\per cm^2}&$E_{\rm K}$&\SI{-90}{mV}\\
+$g_{\rm M}$&\SI{0.07}{mS\per cm^2}&$\tau_{\max}$&\SI{608}{ms}\\
+$g_{\rm L}$&\SI{0.1}{mS\per cm^2}&$E_{\rm L}$&\SI{-70}{mV}\\
+$g_c$&\SI{2.1}{mS\per cm^2}&$\pi_s$&0.5\\
+$g_{\rm gap}$&\SI{0.05}{mS\per cm^2}&$g_N/g_A$&0.1\\\midrule
+\multicolumn{4}{@{}l}{\emph{Learning}}\\
+$\eta$&0.006 (cosine)&epochs&9\\
+$B$&256&$T$&\SI{30}{ms}\\
+$\kappa$&5&$\beta$&5\\
+$r^*$&\SI{20}{Hz}&$\zeta$&0.5\\\midrule
+\multicolumn{4}{@{}l}{\emph{Space}}\\
+$\sigma_0$&5 px&$\lambda$&8 px\\
+$q$&3000&$R_c$&300\\
+$R_{\max}$&15&$\epsilon$&0.8\\
+$\gamma_d$&0.05&$\eta_F$&64 (ALIF), 4 (HH)\\
+growth&0.15&reach&150\\
+initial density&0.5&inhibitory&0.2\\\bottomrule\end{tabular}\end{table}
+
+\section{Derivation of the Forces}
+From \cref{eq:field}, $\nabla_{\vy_i}\phi_{pi}=\phi_{pi}(\vq_p-\vy_i)/\sigma_i^2$. Holding $\delta_i$ fixed in \cref{eq:J} gives the first term of \cref{eq:g0}. From \cref{eq:reach}, $\nabla_{\vy_i}e_{ij}=e_{ij}(\vy_j-\vy_i)/\lambda^2=-\nabla_{\vy_j}e_{ij}$, so each edge contributes equal and opposite terms, $\avg{\delta_jr_i}e_{ij}(\vy_j-\vy_i)/\lambda^2$, to its ends: before the rescaling of \cref{eq:push} the wiring force sums to zero, and after it too, since the scale is common to all neurons. Its sign is that of $s_i\avg{\delta_jr_i}$: an excitatory pair whose covariance with the need is positive attracts, and an inhibitory one repels. The width derivative follows from $\partial\phi_{pi}/\partial\omega_i=\phi_{pi}\rho_{pi}^2/\sigma_i^2$, using $\partial\sigma_i/\partial\omega_i=\sigma_i$.
+
+\section{Reproducibility Checklist}
+\begin{itemize}
+\item \textbf{Code and raw results:} released. \textbf{Environment:} Python 3.13, NumPy 2.5.4, PyTorch 2.15.0, Numba 0.68.1, CPU only (Apple silicon).
+\item \textbf{Exact flags:} \texttt{SPARC\_FLAGS} in \texttt{sparc/benchmark.py}; dev-12 is \texttt{s12-cand}, dev-13 is \texttt{s12-local}; controls carry the suffix \texttt{-static}.
+\item \textbf{Seeds:} 1--5 (main), 1--3 (wide and final), 1 (ablations).
+\item \textbf{Tests:} analytic collisions, momentum and energy, gradient checks, engine equivalence, and data conversion.
+\item \textbf{Known gaps:} frozen ion-channel controls for seeds 2--3; five-dataset confirmation of ion channels and cycles; movement/rewiring factorial.
+\end{itemize}
+\end{document}
